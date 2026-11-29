@@ -1,0 +1,2 @@
+import { Trophy } from "lucide-react";
+export default function LeaderboardPage() { return <div className="page-content subpage"><div className="page-title"><p className="eyebrow">경쟁</p><h1>리더보드</h1><p>클리어한 각 레벨의 최고 점수를 합산해 플레이어 순위를 정합니다.</p></div><section className="panel"><div className="section-heading"><div><p className="eyebrow">전체 순위</p><h2><Trophy size={20}/> 상위 플레이어</h2></div><span className="muted-pill">전체 플레이어</span></div><div className="empty-state">아직 리더보드 기록이 없습니다. Supabase를 설정하고 첫 클리어를 등록해 보세요.</div></section></div>; }
