@@ -39,3 +39,4 @@ Next.js, TypeScript, Supabase로 만든 Geometry Dash 익스트림 데몬 커뮤
 
 ## 보안 참고
 브라우저 코드에 Supabase Service Role Key를 노출하지 마세요. 이 프로젝트는 공개 Anon Key와 RLS 정책을 사용합니다.
+"# EXTREME-HUB" 
