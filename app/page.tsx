@@ -61,6 +61,9 @@ export default function Home() {
   const [viewedFavorites, setViewedFavorites] = useState<Array<{ level_id: string; level_name: string; aredl_position: number | null }>>([]);
   const [discordName, setDiscordName] = useState("");
   const [levels, setLevels] = useState<Level[]>([]);
+  const [levelPage, setLevelPage] = useState(1);
+  const [levelTotal, setLevelTotal] = useState(0);
+  const LEVELS_PER_PAGE = 12;
   const [query, setQuery] = useState("");
   const [loadingLevels, setLoadingLevels] = useState(true);
   const [message, setMessage] = useState("");
@@ -124,25 +127,91 @@ export default function Home() {
   }, []);
 
   const loadLevels = useCallback(async () => {
-    setLoadingLevels(true);
-    try {
-      const response = await fetch("/api/levels", { cache: "no-store" });
+  setLoadingLevels(true);
+
+  try {
+    const firstResponse = await fetch("/api/levels?page=1&limit=100", {
+      cache: "no-store",
+    });
+
+    if (!firstResponse.ok) {
+      throw new Error("AREDL 레벨을 불러오지 못했습니다.");
+    }
+
+    const firstPayload: unknown = await firstResponse.json();
+
+    if (
+      typeof firstPayload !== "object" ||
+      firstPayload === null ||
+      !("levels" in firstPayload) ||
+      !("total" in firstPayload) ||
+      !("totalPages" in firstPayload) ||
+      !Array.isArray(firstPayload.levels) ||
+      typeof firstPayload.total !== "number" ||
+      typeof firstPayload.totalPages !== "number"
+    ) {
+      throw new Error("AREDL 응답 형식이 올바르지 않습니다.");
+    }
+
+    const allRows: unknown[] = [...firstPayload.levels];
+
+    // Fetch remaining pages
+    for (let page = 2; page <= firstPayload.totalPages; page++) {
+      const response = await fetch(
+        `/api/levels?page=${page}&limit=100`,
+        { cache: "no-store" },
+      );
+
+      if (!response.ok) {
+        throw new Error(`${page}페이지를 불러오지 못했습니다.`);
+      }
+
       const payload: unknown = await response.json();
-      if (!response.ok) throw new Error("AREDL 레벨을 불러오지 못했습니다.");
-      const rows = Array.isArray(payload) ? payload : [];
-      setLevels(rows.map((row) => {
-        const item = row as Record<string, unknown>;
-        return {
-          id: String(item.id ?? ""), name: String(item.name ?? "Unknown"),
-          position: typeof item.position === "number" ? item.position : null,
-          tags: Array.isArray(item.tags) ? item.tags.filter((tag): tag is string => typeof tag === "string") : [],
-          publisher: typeof item.publisher === "string" ? item.publisher : null,
-          video: typeof item.video === "string" ? item.video : null,
-        };
-      }).filter((level) => level.id && level.name));
-    } catch (error) { setMessage(error instanceof Error ? error.message : "레벨 로딩 실패"); }
-    finally { setLoadingLevels(false); }
-  }, []);
+
+      if (
+        typeof payload !== "object" ||
+        payload === null ||
+        !("levels" in payload) ||
+        !Array.isArray(payload.levels)
+      ) {
+        throw new Error(`${page}페이지 응답 형식이 올바르지 않습니다.`);
+      }
+
+      allRows.push(...payload.levels);
+    }
+
+    const normalized: Level[] = allRows
+      .filter(
+        (item): item is Record<string, unknown> =>
+          typeof item === "object" && item !== null,
+      )
+      .map((item) => ({
+        id: String(item.id ?? ""),
+        name: String(item.name ?? "Unknown"),
+        position:
+          typeof item.position === "number" ? item.position : null,
+        tags: Array.isArray(item.tags)
+          ? item.tags.filter(
+              (tag): tag is string => typeof tag === "string",
+            )
+          : [],
+        publisher:
+          typeof item.publisher === "string" ? item.publisher : null,
+        video: typeof item.video === "string" ? item.video : null,
+      }))
+      .filter((level) => level.id && level.name);
+
+    setLevels(normalized);
+    setLevelTotal(firstPayload.total);
+    setLevelPage(1);
+  } catch (error) {
+    setMessage(
+      error instanceof Error ? error.message : "레벨 로딩 실패",
+    );
+  } finally {
+    setLoadingLevels(false);
+  }
+}, []);
 
   const loadClears = useCallback(async () => {
     if (!userId) return;
@@ -373,6 +442,18 @@ export default function Home() {
     const q = query.trim().toLowerCase();
     return levels.filter((level) => !q || level.name.toLowerCase().includes(q) || String(level.position ?? "").includes(q));
   }, [levels, query]);
+
+  const calculatedTotalPages = Math.max(
+    1,
+    Math.ceil(filteredLevels.length / LEVELS_PER_PAGE),
+  );
+
+  const currentLevelPage = Math.min(levelPage, calculatedTotalPages);
+
+  const paginatedLevels = filteredLevels.slice(
+    (currentLevelPage - 1) * LEVELS_PER_PAGE,
+    currentLevelPage * LEVELS_PER_PAGE,
+  );
 
   const myPoints = myClears.reduce((sum, clear) => sum + Number(clear.points ?? 0), 0);
   const hardest = [...myClears].sort((a, b) => (a.aredl_position || 999999) - (b.aredl_position || 999999))[0];
@@ -729,11 +810,115 @@ window.setTimeout(() => setCelebration(null), 4200);
         {!sidebarOpen && <button className="sidebar-open" onClick={() => setSidebarOpen(true)}><Menu size={16}/> 순위 목록</button>}
         {message && <div className="notice" role="status">{message}<button className="icon-button" onClick={() => setMessage("")}><X size={14}/></button></div>}
 
-        {tab === "levels" && <section>
-          <div className="page-heading"><div><p className="eyebrow">AREDL DATABASE</p><h1>익스트림 데몬 리스트</h1><p className="muted">레벨을 검색하고 클리어를 등록하거나 친구에게 추천하세요.</p></div><div className="heading-actions"><span className="muted-pill">{levels.length} LEVELS</span><button className="small-button" onClick={() => void loadLevels()} disabled={loadingLevels}><RefreshCw size={14}/> 새로고침</button></div></div>
-          <label className="search-wrap"><Search size={18}/><input className="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="레벨 이름 또는 순위 검색..."/></label>
-          {loadingLevels ? <div className="empty-panel">AREDL 목록을 불러오는 중...</div> : <div className="level-list">{filteredLevels.slice(0, 100).map((level) => <article className="level-row" key={level.id}><span className="rank">#{level.position ?? "—"}</span><div className="level-info"><strong>{level.name}</strong><span className="muted">{level.tags.join(" · ") || "태그 없음"}</span></div><LevelMenu level={level}/></article>)}{filteredLevels.length === 0 && <p className="empty">검색 결과가 없습니다.</p>}</div>}
-        </section>}
+          {tab === "levels" && (
+  <section>
+    <div className="page-heading">
+      <div>
+        <p className="eyebrow">AREDL DATABASE</p>
+        <h1>익스트림 데몬 리스트</h1>
+        <p className="muted">
+          레벨을 검색하고 클리어를 등록하거나 친구에게 추천하세요.
+        </p>
+      </div>
+
+      <div className="heading-actions">
+        <span className="muted-pill">
+          {filteredLevels.length} LEVELS
+        </span>
+
+        <button
+          className="small-button"
+          onClick={() => void loadLevels()}
+          disabled={loadingLevels}
+        >
+          <RefreshCw size={14} />
+          새로고침
+        </button>
+      </div>
+    </div>
+
+    <label className="search-wrap">
+      <Search size={18} />
+
+      <input
+        className="search"
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setLevelPage(1);
+        }}
+        placeholder="레벨 이름 또는 순위 검색..."
+      />
+    </label>
+
+    {loadingLevels ? (
+      <div className="empty-panel">
+        AREDL 목록을 불러오는 중...
+      </div>
+    ) : (
+      <>
+        {filteredLevels.length === 0 ? (
+          <div className="empty-panel">
+            검색 결과가 없습니다.
+          </div>
+        ) : (
+          <div className="level-list">
+            {paginatedLevels.map((level) => (
+              <article className="level-row" key={level.id}>
+                <span className="rank">
+                  #{level.position ?? "—"}
+                </span>
+
+                <div className="level-info">
+                  <strong>{level.name}</strong>
+
+                  <span className="muted">
+                    {level.tags.join(" · ") || "태그 없음"}
+                  </span>
+                </div>
+
+                <LevelMenu level={level} />
+              </article>
+            ))}
+          </div>
+        )}
+
+        {filteredLevels.length > 0 && (
+          <div className="pagination">
+            <button
+              className="small-button"
+              disabled={currentLevelPage <= 1}
+              onClick={() =>
+                setLevelPage((previous) => Math.max(1, previous - 1))
+              }
+            >
+              <ChevronLeft size={16} />
+              이전
+            </button>
+
+            <span>
+              {currentLevelPage} / {calculatedTotalPages} 페이지
+              <small> · 총 {filteredLevels.length}개</small>
+            </span>
+
+            <button
+              className="small-button"
+              disabled={currentLevelPage >= calculatedTotalPages}
+              onClick={() =>
+                setLevelPage((previous) =>
+                  Math.min(calculatedTotalPages, previous + 1),
+                )
+              }
+            >
+              다음
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
+      </>
+    )}
+  </section>
+)}
 
         {tab === "leaderboard" && <section><div className="page-heading"><div><p className="eyebrow">RANKING</p><h1>유저 리더보드</h1><p className="muted">중복 레벨은 최고 점수만 반영합니다.</p></div><button className="small-button" onClick={() => void loadLeaderboard()}><RefreshCw size={14}/> 새로고침</button></div>
           <div className="table"><div className="table-head"><span>순위</span><span>플레이어</span><span>클리어</span><span>점수</span></div>{leaderboard.map((entry, index) => <button className={`table-row ${entry.user_id === userId ? "my-row" : ""}`} key={entry.user_id} onClick={() => { setViewedProfileId(entry.user_id); setTab("profile"); }}><span>{index < 3 ? <Crown size={16}/> : index + 1}</span><strong>{entry.gd_nickname ?? "이름 없음"}</strong><span>{entry.clear_count}</span><span>{Number(entry.points).toFixed(2)}</span></button>)}{leaderboard.length === 0 && <p className="empty">아직 클리어 기록이 없습니다.</p>}</div>
