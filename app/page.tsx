@@ -363,8 +363,12 @@ export default function Home() {
     const [, refreshedLeaderboard] = await Promise.all([loadClears(), loadLeaderboard()]);
     const nextRankIndex = refreshedLeaderboard.findIndex((entry) => entry.user_id === userId);
     const nextRank = nextRankIndex >= 0 ? nextRankIndex + 1 : 0;
-    setCelebration({ points: result.points, rankUp: nextRank > 0 && (previousRank === 0 || nextRank < previousRank) });
-    window.setTimeout(() => setCelebration(null), 4200);
+    setCelebration({
+  points: result.points,
+  rankUp: nextRank > 0 && (previousRank === 0 || nextRank < previousRank),
+});
+
+window.setTimeout(() => setCelebration(null), 4200);
     setMessage(`${level.name} 클리어 기록을 등록했습니다!`);
     setBusy(false);
   }
@@ -684,7 +688,49 @@ export default function Home() {
 
     {selectedLevel && <div className="modal-backdrop" role="presentation" onClick={() => setSelectedLevel(null)}><div className="modal" role="dialog" aria-modal="true" aria-label="클리어 등록" onClick={(event) => event.stopPropagation()}><div className="section-heading"><div><p className="eyebrow">CLEAR SUBMISSION</p><h2>#{selectedLevel.position} {selectedLevel.name}</h2></div><button className="icon-button" onClick={() => setSelectedLevel(null)}><X size={18}/></button></div><label>플레이 기기<select value={clearDevice} onChange={(event) => setClearDevice(event.target.value as Device)}><option value="PC">PC</option><option value="Mobile">모바일</option><option value="iPad">iPad</option></select></label><label className="check-line"><input type="checkbox" checked={cbf} onChange={(event) => setCbf(event.target.checked)}/> CBF 사용</label>{!cbf && <label>FPS<input type="number" min="1" max="10000" value={fps} onChange={(event) => setFps(event.target.value)}/></label>}<p className="muted">예상 획득 점수: <strong>{scoreForAredlPosition(selectedLevel.position ?? 0).toFixed(2)} P</strong></p><button className="primary full-button" disabled={busy} onClick={() => void registerClear(selectedLevel)}><Check size={17}/> 클리어 완료</button></div></div>}
 
-    {celebration && <div className="celebration" role="status"><div className="confetti">{Array.from({ length: 36 }, (_, index) => <i key={index} style={{ "--i": index } as React.CSSProperties}/>)}</div><div className="celebration-card"><Sparkles size={36}/><p className="eyebrow">CLEAR REGISTERED</p><h2>LEVEL CLEARED!</h2><strong>+{celebration.points.toFixed(2)} P</strong>{celebration.rankUp && <p className="rank-up"><ChevronUpIcon/> 리더보드 순위 갱신을 확인해 보세요!</p>}<span>기록이 저장되었습니다.</span></div></div>}
+    {celebration && (
+  <div
+    className="celebration"
+    role="status"
+    onClick={() => setCelebration(null)}
+  >
+    <div className="confetti">
+      {Array.from({ length: 36 }, (_, index) => (
+        <i
+          key={index}
+          style={{ "--i": index } as React.CSSProperties}
+        />
+      ))}
+    </div>
+
+    <div
+      className="celebration-card"
+      onClick={(event) => event.stopPropagation()}
+    >
+      <Sparkles size={36} />
+
+      <p className="eyebrow">CLEAR REGISTERED</p>
+      <h2>LEVEL CLEARED!</h2>
+
+      <strong>+{celebration.points.toFixed(2)} P</strong>
+
+      {celebration.rankUp && (
+        <p className="rank-up">
+          <ChevronUpIcon /> 리더보드 순위 갱신을 확인해 보세요!
+        </p>
+      )}
+
+      <span>기록이 저장되었습니다.</span>
+
+      <button
+        className="small-button"
+        onClick={() => setCelebration(null)}
+      >
+        건너뛰기
+      </button>
+    </div>
+  </div>
+)}
     <footer>EXTREME HUB <span>· Geometry Dash Extreme Demon Community</span></footer>
   </main>;
 }
