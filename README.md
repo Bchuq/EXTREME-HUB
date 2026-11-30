@@ -40,3 +40,26 @@ Next.js, TypeScript, Supabase로 만든 Geometry Dash 익스트림 데몬 커뮤
 ## 보안 참고
 브라우저 코드에 Supabase Service Role Key를 노출하지 마세요. 이 프로젝트는 공개 Anon Key와 RLS 정책을 사용합니다.
 "# EXTREME-HUB" 
+
+
+## 추가 기능 적용 (2026-11)
+기존 `supabase/` 폴더는 변경하지 않았습니다. 새 기능에 필요한 테이블/컬럼/제한은 프로젝트 루트의 `FEATURES-MIGRATION.sql`에 별도 정리했습니다.
+
+1. Supabase SQL Editor에서 `FEATURES-MIGRATION.sql`을 실행합니다.
+2. Vercel 환경변수 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`가 설정되어 있는지 확인합니다.
+3. `npm install` 후 `npm run typecheck`, `npm run build`를 실행합니다.
+4. `npm run dev`로 로그인, 클리어 등록, 버킷리스트, 추천 알림을 확인합니다.
+
+### 추가된 기능
+- 버킷리스트 계정당 최대 3개, 리스트당 최대 30개 레벨 제한 (DB 트리거 포함)
+- 버킷 설명 및 프로필 소개 (각 20자)
+- 프로필 이미지 HTTPS URL
+- 즐겨찾기 레벨
+- 공개 프로필의 클리어, 공개 버킷리스트, 즐겨찾기 표시
+- 버킷리스트 좋아요 및 인기순 정렬
+- 친구 GD 닉네임 검색 후 레벨 추천 알림
+- 추천 수락/무시, 알림 읽음/삭제
+- 클리어 등록 축하 애니메이션과 순위 상승 안내
+- 접기 가능한 AREDL 순위 사이드바
+
+주의: `FEATURES-MIGRATION.sql`은 새 `eh_` 테이블을 만들고 기존 `profiles`에 `description` 컬럼만 추가합니다. 기존 `supabase/` 폴더나 기존 테이블 정의는 덮어쓰지 않습니다.
