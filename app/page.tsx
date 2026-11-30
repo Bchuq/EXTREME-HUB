@@ -36,6 +36,13 @@ type GuestbookEntry = {
   author_name: string | null;
 };
 
+type RecommendationUser = {
+  id: string;
+  gd_nickname: string | null;
+  discord_username: string | null;
+  avatar_url: string | null;
+};
+
 const supabase = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
 const tabs: { id: Tab; label: string; icon: typeof Flame }[] = [
   { id: "levels", label: "익데 리스트", icon: Flame },
@@ -104,6 +111,14 @@ export default function Home() {
   const [guestbook, setGuestbook] = useState<GuestbookEntry[]>([]);
   const [guestbookInput, setGuestbookInput] = useState("");
   const [guestbookLoading, setGuestbookLoading] = useState(false);
+  const [pendingRecommendationNotice, setPendingRecommendationNotice] =
+  useState<Notice | null>(null);
+
+  const [recommendUserQuery, setRecommendUserQuery] = useState("");
+  const [recommendUserResults, setRecommendUserResults] = useState<RecommendationUser[]>([]);
+  const [selectedRecommendUser, setSelectedRecommendUser] =
+    useState<RecommendationUser | null>(null);
+  const [searchingRecommendUsers, setSearchingRecommendUsers] = useState(false);
 
 
   const userId = user?.id ?? null;
@@ -555,7 +570,25 @@ window.setTimeout(() => setCelebration(null), 4200);
       return setMessage(`레벨 추가 실패: ${error.message}`);
     }
     await loadBucketItems(bucketId);
-    setMessage(`${level.name}을(를) 버킷리스트에 추가했습니다.`);
+
+    if (pendingRecommendationNotice) {
+      const { error: noticeError } = await supabase
+        .from("eh_notifications")
+        .update({ is_read: true })
+        .eq("id", pendingRecommendationNotice.id);
+
+      if (noticeError) {
+        setMessage(`레벨은 추가했지만 알림 처리에 실패했습니다: ${noticeError.message}`);
+      } else {
+        await loadNotifications();
+        setMessage(`${level.name}을(를) 버킷리스트에 추가했습니다.`);
+      }
+
+      setPendingRecommendationNotice(null);
+    } else {
+      setMessage(`${level.name}을(를) 버킷리스트에 추가했습니다.`);
+    }
+
     setBucketAddLevel(null);
   }
 
@@ -618,6 +651,65 @@ window.setTimeout(() => setCelebration(null), 4200);
     await loadPublicRecommendations();
   }
 
+  async function searchRecommendationUsers() {
+  const query = recommendUserQuery.trim();
+
+  if (!userId) {
+    return setMessage("Discord 로그인이 필요합니다.");
+  }
+
+  if (query.length < 2) {
+    return setMessage("검색어를 2글자 이상 입력해 주세요.");
+  }
+
+  setSearchingRecommendUsers(true);
+
+  try {
+    const [gdResult, discordResult] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id, gd_nickname, discord_username, avatar_url")
+        .neq("id", userId)
+        .ilike("gd_nickname", `%${query}%`)
+        .limit(10),
+
+      supabase
+        .from("profiles")
+        .select("id, gd_nickname, discord_username, avatar_url")
+        .neq("id", userId)
+        .ilike("discord_username", `%${query}%`)
+        .limit(10),
+    ]);
+
+    if (gdResult.error) throw gdResult.error;
+    if (discordResult.error) throw discordResult.error;
+
+    const uniqueUsers = new Map<string, RecommendationUser>();
+
+    for (const target of [
+      ...(gdResult.data ?? []),
+      ...(discordResult.data ?? []),
+    ]) {
+      uniqueUsers.set(target.id, target);
+    }
+
+    setRecommendUserResults(
+      Array.from(uniqueUsers.values()).slice(0, 10)
+    );
+
+    if (uniqueUsers.size === 0) {
+      setMessage("검색 결과가 없습니다.");
+    }
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "알 수 없는 오류";
+
+    setMessage(`유저 검색 실패: ${message}`);
+  } finally {
+    setSearchingRecommendUsers(false);
+  }
+}
+
   async function publishRecommendation(level: Level) {
     if (!userId) return setMessage("공개 추천을 등록하려면 Discord 로그인이 필요합니다.");
     const { error } = await supabase.from("eh_public_recommendations").insert({
@@ -634,17 +726,86 @@ window.setTimeout(() => setCelebration(null), 4200);
     setMessage(`${level.name}을(를) 모든 사용자에게 추천했습니다.`);
   }
 
-  async function handleRecommendation(notice: Notice, accept: boolean) {
-    if (accept) {
-      const firstBucket = buckets[0];
-      if (!firstBucket) return setMessage("먼저 버킷리스트를 하나 만들어 주세요.");
-      const p = notice.payload;
-      const level: Level = { id: String(p.levelId ?? ""), name: String(p.levelName ?? ""), position: typeof p.position === "number" ? p.position : null, tags: Array.isArray(p.tags) ? p.tags.filter((tag): tag is string => typeof tag === "string") : [] };
-      if (!level.id || !level.name) return setMessage("추천 레벨 정보가 올바르지 않습니다.");
-      await addToBucket(firstBucket.id, level);
+  async function sendPrivateRecommendation(
+  level: Level,
+  target: RecommendationUser
+) {
+  if (!userId) {
+    return setMessage("Discord 로그인이 필요합니다.");
+  }
+
+  if (target.id === userId) {
+    return setMessage("자기 자신에게는 추천할 수 없습니다.");
+  }
+
+  const senderName =
+    profile?.gd_nickname ?? discordName ?? "익명";
+
+  const { error } = await supabase
+    .from("eh_notifications")
+    .insert({
+      recipient_id: target.id,
+      sender_id: userId,
+      type: "level_recommendation",
+      title: "새로운 익데 추천",
+      message: `${senderName}님이 ${level.name}을(를) 추천했습니다.`,
+      payload: {
+        levelId: level.id,
+        levelName: level.name,
+        position: level.position,
+        tags: level.tags,
+        recommenderName: senderName,
+      },
+      is_read: false,
+    });
+
+  if (error) {
+    return setMessage(`개인 추천 전송 실패: ${error.message}`);
+  }
+
+  setRecommendLevel(null);
+  setSelectedRecommendUser(null);
+  setRecommendUserQuery("");
+  setRecommendUserResults([]);
+
+  setMessage(`${target.gd_nickname || target.discord_username || "유저"}님에게 추천을 보냈습니다.`);
+}
+
+  async function handleRecommendation(notice: Notice, addToList: boolean) {
+    if (!addToList) {
+      const { error } = await supabase
+        .from("eh_notifications")
+        .update({ is_read: true })
+        .eq("id", notice.id);
+
+      if (error) return setMessage(`알림 처리 실패: ${error.message}`);
+
+      await loadNotifications();
+      return;
     }
-    await supabase.from("eh_notifications").update({ is_read: true }).eq("id", notice.id);
-    await loadNotifications();
+
+    if (!buckets.length) {
+      return setMessage("먼저 버킷리스트를 하나 만들어 주세요.");
+    }
+
+    const p = notice.payload;
+
+    const level: Level = {
+      id: String(p.levelId ?? ""),
+      name: String(p.levelName ?? ""),
+      position: typeof p.position === "number" ? p.position : null,
+      tags: Array.isArray(p.tags)
+        ? p.tags.filter((tag): tag is string => typeof tag === "string")
+        : [],
+    };
+
+    if (!level.id || !level.name) {
+      return setMessage("추천 레벨 정보가 올바르지 않습니다.");
+    }
+
+    setPendingRecommendationNotice(notice);
+    setBucketAddLevel(level);
+    setBucketAddTargetId(buckets[0].id);
   }
 
   async function deleteNotification(id: string) {
@@ -936,8 +1097,154 @@ window.setTimeout(() => setCelebration(null), 4200);
 
         {tab === "recommendations" && <section><div className="page-heading"><div><p className="eyebrow">COMMUNITY RECOMMENDATIONS</p><h1>추천 레벨</h1><p className="muted">모두와 공유하고 싶은 익스트림 데몬을 추천해 주세요.</p></div><div className="heading-actions"><button className="primary small-button" onClick={() => { setRecommendQuery(""); setShowRecommendPicker(true); }} disabled={!userId}><Plus size={15}/> 추천할 익데 추가</button><button className="small-button" onClick={() => void loadPublicRecommendations()}><RefreshCw size={14}/> 새로고침</button></div></div>
           {!userId && <div className="notice-inline">추천을 추가하거나 투표하려면 Discord 로그인이 필요합니다. 공개 추천 목록은 누구나 볼 수 있습니다.</div>}
-          {recommendLevel && <div className="panel recommend-compose"><div className="section-heading"><div><p className="eyebrow">SELECTED LEVEL</p><h2>#{recommendLevel.position ?? "—"} {recommendLevel.name}</h2></div><button className="icon-button" onClick={() => setRecommendLevel(null)}><X size={16}/></button></div><button className="primary" disabled={!userId} onClick={() => void publishRecommendation(recommendLevel)}>모두에게 추천 공유</button></div>}
-          <div className="section-heading public-heading"><div><p className="eyebrow">COMMUNITY</p><h2>모두의 추천 익데</h2></div><span className="muted-pill">최근 추천순</span></div>
+          
+{recommendLevel && (
+  <div className="panel recommend-compose">
+    <div className="section-heading">
+      <div>
+        <p className="eyebrow">SELECTED LEVEL</p>
+        <h2>
+          #{recommendLevel.position ?? "—"} {recommendLevel.name}
+        </h2>
+      </div>
+
+      <button
+        className="icon-button"
+        onClick={() => {
+          setRecommendLevel(null);
+          setSelectedRecommendUser(null);
+          setRecommendUserQuery("");
+          setRecommendUserResults([]);
+        }}
+      >
+        <X size={16} />
+      </button>
+    </div>
+
+    {/* Public recommendation */}
+    <div className="recommend-compose-section">
+      <p className="eyebrow">PUBLIC RECOMMENDATION</p>
+      <h3>모두에게 추천하기</h3>
+      <p className="muted">
+        커뮤니티의 모든 사용자에게 이 레벨을 공유합니다.
+      </p>
+
+      <button
+        className="primary"
+        disabled={!userId}
+        onClick={() => void publishRecommendation(recommendLevel)}
+      >
+        <Send size={15} />
+        모두에게 추천 공유
+      </button>
+    </div>
+
+    <div className="divider" />
+
+    {/* Private recommendation */}
+    <div className="recommend-compose-section">
+      <p className="eyebrow">PRIVATE RECOMMENDATION</p>
+      <h3>특정 유저에게 추천하기</h3>
+      <p className="muted">
+        선택한 유저에게만 알림으로 익데를 추천합니다.
+      </p>
+
+      <div className="recommend-user-search">
+        <input
+          type="text"
+          value={recommendUserQuery}
+          onChange={(event) => {
+            setRecommendUserQuery(event.target.value);
+            setSelectedRecommendUser(null);
+            setRecommendUserResults([]);
+          }}
+          placeholder="GD 닉네임 또는 Discord 닉네임"
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void searchRecommendationUsers();
+            }
+          }}
+        />
+
+        <button
+          className="small-button"
+          disabled={!userId || searchingRecommendUsers}
+          onClick={() => void searchRecommendationUsers()}
+        >
+          <Search size={15} />
+          {searchingRecommendUsers ? "검색 중..." : "검색"}
+        </button>
+      </div>
+
+      {recommendUserResults.length > 0 && (
+        <div className="recommend-user-results">
+          {recommendUserResults.map((target) => (
+            <button
+              className={`recommend-user-item ${
+                selectedRecommendUser?.id === target.id ? "selected" : ""
+              }`}
+              key={target.id}
+              onClick={() => setSelectedRecommendUser(target)}
+            >
+              {target.avatar_url ? (
+                <img
+                  src={target.avatar_url}
+                  alt=""
+                  className="recommend-user-avatar"
+                />
+              ) : (
+                <div className="recommend-user-avatar-placeholder">
+                  <UserRound size={18} />
+                </div>
+              )}
+
+              <span>
+                <strong>
+                  {target.gd_nickname || "GD 닉네임 없음"}
+                </strong>
+                <small>
+                  {target.discord_username || "Discord 닉네임 없음"}
+                </small>
+              </span>
+
+              {selectedRecommendUser?.id === target.id && (
+                <Check size={17} />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {selectedRecommendUser && (
+        <div className="selected-recommend-user">
+          <p>
+            <strong>
+              {selectedRecommendUser.gd_nickname ||
+                selectedRecommendUser.discord_username}
+            </strong>
+            님에게 추천합니다.
+          </p>
+
+          <button
+            className="primary"
+            disabled={!userId}
+            onClick={() =>
+              void sendPrivateRecommendation(
+                recommendLevel,
+                selectedRecommendUser
+              )
+            }
+          >
+            <Send size={15} />
+            개인 추천 보내기
+          </button>
+        </div>
+      )}
+    </div>
+  </div>
+)}
+<div className="section-heading public-heading"><div><p className="eyebrow">COMMUNITY</p><h2>모두의 추천 익데</h2></div><span className="muted-pill">최근 추천순</span></div>
           <div className="recommendation-list">{publicRecommendations.map((item) => <article className="panel recommendation-card" key={item.id}><div><strong>#{item.aredl_position ?? "—"} {item.level_name}</strong><small>{item.recommender_name || "익명"} · {new Date(item.created_at).toLocaleDateString("ko-KR")}</small><div className="tag-row">{item.tags.map((tag) => <span className="tag" key={tag}>{tag}</span>)}</div></div><div className="recommendation-actions">{userId && userId !== item.user_id && <div className="vote-actions"><button className={`vote-button ${recommendationVotes[item.id]?.myVote === 1 ? "voted" : ""}`} title="좋아요" onClick={() => void voteRecommendation(item, 1)}><ThumbsUp size={15}/><span>{recommendationVotes[item.id]?.likes ?? 0}</span></button><button className={`vote-button ${recommendationVotes[item.id]?.myVote === -1 ? "voted" : ""}`} title="싫어요" onClick={() => void voteRecommendation(item, -1)}><ThumbsDown size={15}/><span>{recommendationVotes[item.id]?.dislikes ?? 0}</span></button></div>}{userId === item.user_id && <button className="icon-button" title="추천 삭제" onClick={() => void supabase.from("eh_public_recommendations").delete().eq("id", item.id).then(({ error }) => { if (error) setMessage(error.message); else void loadPublicRecommendations(); })}><Trash2 size={15}/></button>}</div></article>)}</div>
           {publicRecommendations.length === 0 && <p className="empty">아직 공유된 추천 레벨이 없습니다.</p>}
         </section>}
