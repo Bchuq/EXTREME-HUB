@@ -324,6 +324,38 @@ export default function Home() {
     setNotifications((data ?? []) as Notice[]);
   }, [userId]);
 
+  useEffect(() => {
+  if (!userId) return;
+
+  const channel = supabase
+    .channel(`notifications-${userId}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "eh_notifications",
+        filter: `recipient_id=eq.${userId}`,
+      },
+      (payload) => {
+        const newNotice = payload.new as Notice;
+
+        setNotifications((previous) => {
+          if (previous.some((notice) => notice.id === newNotice.id)) {
+            return previous;
+          }
+
+          return [newNotice, ...previous].slice(0, 50);
+        });
+      }
+    )
+    .subscribe();
+
+  return () => {
+    void supabase.removeChannel(channel);
+  };
+}, [userId]);
+
   const loadFavorites = useCallback(async () => {
     if (!userId) return;
     const { data, error } = await supabase.from("eh_favorite_levels").select("level_id").eq("user_id", userId);
@@ -951,12 +983,48 @@ window.setTimeout(() => setCelebration(null), 4200);
       <a className="brand" href="/">EXTREME<span className="brand-muted">HUB</span></a>
       <nav className="tabs">{tabs.map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? "tab active" : "tab"} onClick={() => setTab(id)}><Icon size={15}/>{label}</button>)}</nav>
       <div className="account">
-        {userId && <button className="icon-button notification-trigger" onClick={() => { setShowNotifications((value) => !value); void loadNotifications(); }} aria-label="알림"><Bell size={18}/>{unreadCount > 0 && <i>{unreadCount}</i>}</button>}
+        {userId && (
+  <button
+    className="icon-button notification-trigger"
+    onClick={() => {
+      setShowNotifications((value) => !value);
+      void loadNotifications();
+    }}
+    aria-label="알림"
+  >
+    <Bell size={18} />
+    {unreadCount > 0 && <i>{unreadCount}</i>}
+  </button>
+)}
         {userId ? <><span className="user-label">{profile?.gd_nickname || discordName || "로그인 사용자"}</span><button className="small-button" onClick={logout}><LogOut size={14}/> 로그아웃</button></> : <button className="primary small-button" onClick={login}><LogIn size={14}/> Discord 로그인</button>}
       </div>
     </header>
 
-    {showNotifications && <aside className="notification-popover"><div className="popover-head"><strong>알림</strong><button className="text-button" onClick={() => void markAllRead()}>모두 읽음</button><button className="icon-button" onClick={() => setShowNotifications(false)}><X size={16}/></button></div>
+    {showNotifications && <aside className="notification-popover"><div className="popover-head">
+  <strong>알림</strong>
+
+  <button
+    className="small-button"
+    onClick={() => void loadNotifications()}
+  >
+    <RefreshCw size={14} />
+    새로고침
+  </button>
+
+  <button
+    className="text-button"
+    onClick={() => void markAllRead()}
+  >
+    모두 읽음
+  </button>
+
+  <button
+    className="icon-button"
+    onClick={() => setShowNotifications(false)}
+  >
+    <X size={16} />
+  </button>
+</div>
       {notifications.length === 0 ? <p className="empty">새로운 알림이 없습니다.</p> : notifications.map((notice) => <article className={`notification ${notice.is_read ? "" : "unread"}`} key={notice.id}><div><strong>{notice.title}</strong><p>{notice.message}</p><small>{new Date(notice.created_at).toLocaleString("ko-KR")}</small></div>
         {notice.type === "level_recommendation" && <div className="notification-actions"><button className="primary small-button" onClick={() => void handleRecommendation(notice, true)}>내 버킷에 추가</button><button className="small-button" onClick={() => void handleRecommendation(notice, false)}>무시</button></div>}
         <button className="icon-button" title="알림 삭제" onClick={() => void deleteNotification(notice.id)}><Trash2 size={15}/></button></article>)}
