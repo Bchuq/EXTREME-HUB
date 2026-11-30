@@ -1,25 +1,13 @@
-EXTREME HUB 개선 버전 적용 안내
+적용 방법
+1. Supabase SQL Editor에서 bucket_lists_owner_id_fix.sql 내용을 실행합니다.
+2. app/page.tsx를 프로젝트의 app/page.tsx에 덮어씁니다.
+3. 개발 서버를 재시작합니다.
 
-1) 압축을 풀고 기존 프로젝트 폴더에 파일을 덮어씁니다.
-2) Supabase Dashboard > SQL Editor에서 IMPROVEMENTS-MIGRATION.sql을 실행합니다.
-   - bucket_lists.thumbnail_url 컬럼 추가
-   - 공개 버킷리스트 및 공개 버킷 내용의 비로그인 조회 허용
-   - 모두에게 공개되는 추천 레벨 테이블과 RLS 정책 생성
-3) 기존 .env.local은 유지합니다. 압축 파일의 .env.example로 덮어쓰지 마세요.
-4) 프로젝트 폴더에서 npm install 후 npm run dev로 실행합니다.
-
-주요 변경
-- 기존 버킷리스트 설명 수정 및 썸네일 URL 설정/미리보기
-- 버킷리스트 생성 시 썸네일 URL 선택 입력 및 미리보기
-- 레벨 추가 시 대상 버킷리스트를 직접 선택
-- 추천 레벨을 특정 유저가 아닌 커뮤니티 전체에 공유
-- 프로필 스킬셋 육각형 차트 렌더링 개선
-- 익데 리스트, 유저 리더보드, 버킷리스트, 공개 버킷리스트, 추천 레벨 새로고침
-- 공개 버킷리스트를 비로그인 방문자에게도 표시
-- 버킷리스트 최대 3개/목록당 30개 제한 유지
+변경 사항
+- bucket_lists 조회 조건: user_id -> owner_id
+- bucket_lists 생성 시 소유자 필드: user_id -> owner_id
+- RLS 정책은 owner_id 기준으로 설정
 
 주의
-- IMPROVEMENTS-MIGRATION.sql을 실행하기 전에는 썸네일 저장 및 공개 추천 기능이 작동하지 않습니다.
-- 기존 supabase/ 폴더는 변경하지 않았습니다.
-- 기존 .env.local 및 Supabase 프로젝트 설정은 그대로 사용합니다.
-- 전체 빌드 검증은 이 실행 환경에 의존성 설치가 완료되지 않아 수행하지 못했습니다. TSX 구문 파싱은 확인했습니다.
+이 수정은 bucket_lists 테이블의 기존 owner_id 컬럼을 사용합니다.
+profiles 및 clears 테이블의 컬럼 구조는 별도로 변경하지 않습니다.
