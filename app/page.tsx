@@ -6,7 +6,7 @@ import type { User } from "@supabase/supabase-js";
 import {
   Bell, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound,
   Crown, Flame, Heart, ListChecks, LogIn, LogOut, Menu, Plus, Search, Send,
-  RefreshCw, Sparkles, Star, Trash2, Trophy, UserRound, X
+  RefreshCw, Sparkles, Star, ThumbsDown, ThumbsUp, Trash2, Trophy, UserRound, X
 } from "lucide-react";
 import { SkillRadar } from "@/components/skill-radar";
 import { scoreForAredlPosition } from "@/lib/scoring";
@@ -25,6 +25,8 @@ type Notice = { id: string; type: string; title: string; message: string; payloa
 type Leader = { user_id: string; gd_nickname: string | null; avatar_url: string | null; points: number; clear_count: number };
 type Device = "PC" | "Mobile" | "iPad";
 type PublicRecommendation = { id: string; user_id: string; level_id: string; level_name: string; aredl_position: number | null; tags: string[]; created_at: string; recommender_name: string | null };
+type VoteSummary = { likes: number; dislikes: number; myVote: number | null };
+type VoteRow = { bucket_list_id?: string; recommendation_id?: string; user_id: string; vote: number };
 
 const supabase = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
 const tabs: { id: Tab; label: string; icon: typeof Flame }[] = [
@@ -77,6 +79,10 @@ export default function Home() {
   const [bucketAddLevel, setBucketAddLevel] = useState<Level | null>(null);
   const [bucketAddTargetId, setBucketAddTargetId] = useState("");
   const [publicRecommendations, setPublicRecommendations] = useState<PublicRecommendation[]>([]);
+  const [bucketVotes, setBucketVotes] = useState<Record<string, VoteSummary>>({});
+  const [recommendationVotes, setRecommendationVotes] = useState<Record<string, VoteSummary>>({});
+  const [showRecommendPicker, setShowRecommendPicker] = useState(false);
+  const [recommendQuery, setRecommendQuery] = useState("");
   const [notifications, setNotifications] = useState<Notice[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -135,17 +141,20 @@ export default function Home() {
   const loadPublicBuckets = useCallback(async () => {
     const { data, error } = await supabase.from("bucket_lists").select("*").eq("is_public", true).order("created_at", { ascending: false }).limit(100);
     if (error) { setMessage(`공개 버킷리스트 조회 실패: ${error.message}`); return; }
-    let counts = new Map<string, number>();
-    if (userId) {
-      const { data: likes, error: likesError } = await supabase.from("eh_bucket_likes").select("bucket_list_id");
-      if (!likesError) {
-        for (const row of likes ?? []) {
-          const id = String(row.bucket_list_id);
-          counts.set(id, (counts.get(id) ?? 0) + 1);
-        }
-      }
+    const { data: votes, error: votesError } = await supabase.from("eh_bucket_votes").select("bucket_list_id,user_id,vote");
+    if (votesError) { setMessage(`버킷리스트 투표 조회 실패: ${votesError.message}`); return; }
+    const summaries: Record<string, VoteSummary> = {};
+    for (const bucket of (data ?? []) as Bucket[]) summaries[bucket.id] = { likes: 0, dislikes: 0, myVote: null };
+    for (const row of (votes ?? []) as VoteRow[]) {
+      const id = String(row.bucket_list_id ?? "");
+      const summary = summaries[id];
+      if (!summary) continue;
+      if (row.vote === 1) summary.likes += 1;
+      if (row.vote === -1) summary.dislikes += 1;
+      if (row.user_id === userId) summary.myVote = row.vote;
     }
-    setPublicBuckets(((data ?? []) as Bucket[]).map((bucket) => ({ ...bucket, likes_count: counts.get(bucket.id) ?? bucket.likes_count ?? 0 })));
+    setBucketVotes(summaries);
+    setPublicBuckets((data ?? []) as Bucket[]);
   }, [userId]);
 
   const loadBuckets = useCallback(async () => {
@@ -162,8 +171,22 @@ export default function Home() {
   const loadPublicRecommendations = useCallback(async () => {
     const { data, error } = await supabase.from("eh_public_recommendations").select("*").order("created_at", { ascending: false }).limit(50);
     if (error) { setMessage(`공개 추천 레벨 조회 실패: ${error.message}`); return; }
-    setPublicRecommendations((data ?? []) as PublicRecommendation[]);
-  }, []);
+    const recommendations = (data ?? []) as PublicRecommendation[];
+    const { data: votes, error: votesError } = await supabase.from("eh_recommendation_votes").select("recommendation_id,user_id,vote");
+    if (votesError) { setMessage(`추천 레벨 투표 조회 실패: ${votesError.message}`); return; }
+    const summaries: Record<string, VoteSummary> = {};
+    for (const item of recommendations) summaries[item.id] = { likes: 0, dislikes: 0, myVote: null };
+    for (const row of (votes ?? []) as VoteRow[]) {
+      const id = String(row.recommendation_id ?? "");
+      const summary = summaries[id];
+      if (!summary) continue;
+      if (row.vote === 1) summary.likes += 1;
+      if (row.vote === -1) summary.dislikes += 1;
+      if (row.user_id === userId) summary.myVote = row.vote;
+    }
+    setRecommendationVotes(summaries);
+    setPublicRecommendations(recommendations);
+  }, [userId]);
 
   const loadBucketItems = useCallback(async (bucketId: string) => {
     const { data, error } = await supabase.from("eh_bucket_items").select("*").eq("bucket_list_id", bucketId).order("created_at", { ascending: true });
@@ -373,12 +396,32 @@ export default function Home() {
     }
   }
 
-  async function toggleLike(bucket: Bucket) {
-    if (!userId) return setMessage("좋아요는 로그인 후 사용할 수 있습니다.");
-    const { data: existing } = await supabase.from("eh_bucket_likes").select("id").eq("bucket_list_id", bucket.id).eq("user_id", userId).maybeSingle();
-    if (existing) await supabase.from("eh_bucket_likes").delete().eq("id", existing.id);
-    else await supabase.from("eh_bucket_likes").insert({ bucket_list_id: bucket.id, user_id: userId });
-    await loadBuckets();
+  async function voteBucket(bucket: Bucket, vote: 1 | -1) {
+    if (!userId) return setMessage("투표하려면 Discord 로그인이 필요합니다.");
+    if (bucket.owner_id === userId) return setMessage("본인의 버킷리스트에는 투표할 수 없습니다.");
+    const current = bucketVotes[bucket.id]?.myVote ?? null;
+    if (current === vote) {
+      const { error } = await supabase.from("eh_bucket_votes").delete().eq("bucket_list_id", bucket.id).eq("user_id", userId);
+      if (error) return setMessage(`투표 취소 실패: ${error.message}`);
+    } else {
+      const { error } = await supabase.from("eh_bucket_votes").upsert({ bucket_list_id: bucket.id, user_id: userId, vote }, { onConflict: "bucket_list_id,user_id" });
+      if (error) return setMessage(`투표 실패: ${error.message}`);
+    }
+    await loadPublicBuckets();
+  }
+
+  async function voteRecommendation(item: PublicRecommendation, vote: 1 | -1) {
+    if (!userId) return setMessage("투표하려면 Discord 로그인이 필요합니다.");
+    if (item.user_id === userId) return setMessage("본인의 추천 레벨에는 투표할 수 없습니다.");
+    const current = recommendationVotes[item.id]?.myVote ?? null;
+    if (current === vote) {
+      const { error } = await supabase.from("eh_recommendation_votes").delete().eq("recommendation_id", item.id).eq("user_id", userId);
+      if (error) return setMessage(`투표 취소 실패: ${error.message}`);
+    } else {
+      const { error } = await supabase.from("eh_recommendation_votes").upsert({ recommendation_id: item.id, user_id: userId, vote }, { onConflict: "recommendation_id,user_id" });
+      if (error) return setMessage(`투표 실패: ${error.message}`);
+    }
+    await loadPublicRecommendations();
   }
 
   async function publishRecommendation(level: Level) {
@@ -473,18 +516,16 @@ export default function Home() {
           </> : <div className="empty-panel">버킷리스트를 사용하려면 Discord 로그인이 필요합니다.<button className="primary" onClick={login}>로그인</button></div>}
           {activeBucket && <div className="panel bucket-detail"><div className="section-heading"><div><p className="eyebrow">BUCKET ITEMS</p><h2>{buckets.find((item) => item.id === activeBucket)?.title ?? publicBuckets.find((item) => item.id === activeBucket)?.title}</h2></div><span>{(bucketItems[activeBucket] ?? []).length}/30</span></div>{buckets.some((item) => item.id === activeBucket) && <div className="bucket-edit"><div className="inline-controls"><strong>버킷리스트 정보 수정</strong><button className="text-button" onClick={() => { const current = buckets.find((item) => item.id === activeBucket); if (!current) return; setEditingBucketId(editingBucketId === activeBucket ? null : activeBucket); setEditBucketDescription(current.description ?? ""); setEditBucketThumbnailUrl(current.thumbnail_url ?? ""); }}>{editingBucketId === activeBucket ? "닫기" : "수정"}</button></div>{editingBucketId === activeBucket && <><label>설명 (최대 20자)<input maxLength={20} value={editBucketDescription} onChange={(event) => setEditBucketDescription(event.target.value)} placeholder="버킷리스트 설명"/></label><label>썸네일 이미지 URL (HTTPS)<input value={editBucketThumbnailUrl} onChange={(event) => setEditBucketThumbnailUrl(event.target.value)} placeholder="https://example.com/image.jpg"/></label>{safeImage(editBucketThumbnailUrl) && <img className="bucket-preview" src={editBucketThumbnailUrl} alt="썸네일 미리보기"/>}<button className="primary" onClick={() => void saveBucketEdits()}>변경사항 저장</button></>}</div>}<div className="bucket-items">{(bucketItems[activeBucket] ?? []).map((item) => <div className="bucket-item" key={item.id}>{buckets.some((bucket) => bucket.id === activeBucket) ? <><label><input type="checkbox" checked={item.is_completed} onChange={() => void toggleBucketItem(item)}/><span className={item.is_completed ? "completed" : ""}>#{item.aredl_position} {item.level_name}</span></label><button className="icon-button" onClick={() => void supabase.from("eh_bucket_items").delete().eq("id", item.id).then(({ error }) => { if (error) setMessage(error.message); else void loadBucketItems(activeBucket); })}><Trash2 size={14}/></button></> : <span className={item.is_completed ? "completed" : ""}>#{item.aredl_position} {item.level_name}</span>}</div>)}{(bucketItems[activeBucket] ?? []).length === 0 && <p className="empty">익데 리스트에서 레벨을 추가해 주세요.</p>}</div></div>}
           <div className="section-heading public-heading"><div><p className="eyebrow">COMMUNITY</p><h2>공개 버킷리스트</h2></div><div className="heading-actions"><span className="muted-pill">최신 공개 목록</span><button className="small-button" onClick={() => void loadPublicBuckets()}><RefreshCw size={14}/> 새로고침</button></div></div>
-          <div className="bucket-grid">{publicBuckets.map((bucket) => <article className="bucket-card" key={bucket.id}><button className="bucket-select" onClick={() => { setActiveBucket(bucket.id); void loadBucketItems(bucket.id); }}>{safeImage(bucket.thumbnail_url) && <img className="bucket-thumbnail" src={bucket.thumbnail_url ?? ""} alt=""/>}<strong>{bucket.title}</strong><span>{bucket.description || "설명 없음"}</span><small>목록 보기</small></button>{userId && bucket.owner_id !== userId && <button className="icon-button" onClick={() => void toggleLike(bucket)}><Heart size={16}/><span className="like-count">{bucket.likes_count ?? 0}</span></button>}</article>)}</div>{publicBuckets.length === 0 && <p className="empty">아직 공개된 버킷리스트가 없습니다.</p>}
+          <div className="bucket-grid">{publicBuckets.map((bucket) => <article className="bucket-card" key={bucket.id}><button className="bucket-select" onClick={() => { setActiveBucket(bucket.id); void loadBucketItems(bucket.id); }}>{safeImage(bucket.thumbnail_url) && <img className="bucket-thumbnail" src={bucket.thumbnail_url ?? ""} alt=""/>}<strong>{bucket.title}</strong><span>{bucket.description || "설명 없음"}</span><small>목록 보기</small></button>{userId && bucket.owner_id !== userId && <div className="vote-actions"><button className={`vote-button ${bucketVotes[bucket.id]?.myVote === 1 ? "voted" : ""}`} title="좋아요" onClick={() => void voteBucket(bucket, 1)}><ThumbsUp size={15}/><span>{bucketVotes[bucket.id]?.likes ?? 0}</span></button><button className={`vote-button ${bucketVotes[bucket.id]?.myVote === -1 ? "voted" : ""}`} title="싫어요" onClick={() => void voteBucket(bucket, -1)}><ThumbsDown size={15}/><span>{bucketVotes[bucket.id]?.dislikes ?? 0}</span></button></div>}</article>)}</div>{publicBuckets.length === 0 && <p className="empty">아직 공개된 버킷리스트가 없습니다.</p>}
         </section>}
 
-        {tab === "recommendations" && <section><div className="page-heading"><div><p className="eyebrow">COMMUNITY RECOMMENDATIONS</p><h1>추천 레벨</h1><p className="muted">모두와 공유하고 싶은 익스트림 데몬을 추천해 주세요.</p></div><button className="small-button" onClick={() => void loadPublicRecommendations()}><RefreshCw size={14}/> 새로고침</button></div>
-          {!userId && <div className="notice-inline">추천을 등록하려면 Discord 로그인이 필요합니다. 공개 추천 목록은 누구나 볼 수 있습니다.</div>}
+        {tab === "recommendations" && <section><div className="page-heading"><div><p className="eyebrow">COMMUNITY RECOMMENDATIONS</p><h1>추천 레벨</h1><p className="muted">모두와 공유하고 싶은 익스트림 데몬을 추천해 주세요.</p></div><div className="heading-actions"><button className="primary small-button" onClick={() => { setRecommendQuery(""); setShowRecommendPicker(true); }} disabled={!userId}><Plus size={15}/> 추천할 익데 추가</button><button className="small-button" onClick={() => void loadPublicRecommendations()}><RefreshCw size={14}/> 새로고침</button></div></div>
+          {!userId && <div className="notice-inline">추천을 추가하거나 투표하려면 Discord 로그인이 필요합니다. 공개 추천 목록은 누구나 볼 수 있습니다.</div>}
           {recommendLevel && <div className="panel recommend-compose"><div className="section-heading"><div><p className="eyebrow">SELECTED LEVEL</p><h2>#{recommendLevel.position ?? "—"} {recommendLevel.name}</h2></div><button className="icon-button" onClick={() => setRecommendLevel(null)}><X size={16}/></button></div><button className="primary" disabled={!userId} onClick={() => void publishRecommendation(recommendLevel)}>모두에게 추천 공유</button></div>}
-          <div className="panel"><h2>추천할 익데 선택</h2><input className="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="레벨 검색"/>{filteredLevels.slice(0, 15).map((level) => <div className="friend-row" key={level.id}><span>#{level.position ?? "—"} {level.name}</span><button className="small-button" onClick={() => setRecommendLevel(level)}>선택</button></div>)}</div>
           <div className="section-heading public-heading"><div><p className="eyebrow">COMMUNITY</p><h2>모두의 추천 익데</h2></div><span className="muted-pill">최근 추천순</span></div>
-          <div className="recommendation-list">{publicRecommendations.map((item) => <article className="panel recommendation-card" key={item.id}><div><strong>#{item.aredl_position ?? "—"} {item.level_name}</strong><small>{item.recommender_name || "익명"} · {new Date(item.created_at).toLocaleDateString("ko-KR")}</small><div className="tag-row">{item.tags.map((tag) => <span className="tag" key={tag}>{tag}</span>)}</div></div>{userId === item.user_id && <button className="icon-button" title="추천 삭제" onClick={() => void supabase.from("eh_public_recommendations").delete().eq("id", item.id).then(({ error }) => { if (error) setMessage(error.message); else void loadPublicRecommendations(); })}><Trash2 size={15}/></button>}</article>)}</div>
+          <div className="recommendation-list">{publicRecommendations.map((item) => <article className="panel recommendation-card" key={item.id}><div><strong>#{item.aredl_position ?? "—"} {item.level_name}</strong><small>{item.recommender_name || "익명"} · {new Date(item.created_at).toLocaleDateString("ko-KR")}</small><div className="tag-row">{item.tags.map((tag) => <span className="tag" key={tag}>{tag}</span>)}</div></div><div className="recommendation-actions">{userId && userId !== item.user_id && <div className="vote-actions"><button className={`vote-button ${recommendationVotes[item.id]?.myVote === 1 ? "voted" : ""}`} title="좋아요" onClick={() => void voteRecommendation(item, 1)}><ThumbsUp size={15}/><span>{recommendationVotes[item.id]?.likes ?? 0}</span></button><button className={`vote-button ${recommendationVotes[item.id]?.myVote === -1 ? "voted" : ""}`} title="싫어요" onClick={() => void voteRecommendation(item, -1)}><ThumbsDown size={15}/><span>{recommendationVotes[item.id]?.dislikes ?? 0}</span></button></div>}{userId === item.user_id && <button className="icon-button" title="추천 삭제" onClick={() => void supabase.from("eh_public_recommendations").delete().eq("id", item.id).then(({ error }) => { if (error) setMessage(error.message); else void loadPublicRecommendations(); })}><Trash2 size={15}/></button>}</div></article>)}</div>
           {publicRecommendations.length === 0 && <p className="empty">아직 공유된 추천 레벨이 없습니다.</p>}
         </section>}
-
         {tab === "profile" && <section><div className="page-heading"><div><p className="eyebrow">PLAYER PROFILE</p><h1>프로필</h1><p className="muted">클리어 기록, 즐겨찾기, 버킷리스트와 실력 분석.</p>{viewedProfileId && <button className="text-button" onClick={() => setViewedProfileId(null)}>내 프로필로 돌아가기</button>}</div></div>
           {!userId ? <div className="empty-panel">프로필을 보려면 로그인해 주세요.<button className="primary" onClick={login}>Discord 로그인</button></div> : viewedProfileId && !viewedProfile ? <div className="empty-panel">프로필을 불러오는 중...</div> : <>
             <div className="profile-card profile-wide"><div className="profile-top">{safeImage(displayProfile?.avatar_url) ? <img className="profile-avatar" src={displayProfile?.avatar_url ?? ""} alt="프로필 이미지"/> : <div className="avatar">{avatarFallback(displayProfile?.gd_nickname ?? discordName)}</div>}<div><h2>{displayProfile?.gd_nickname ?? "GD 닉네임 미설정"}</h2><p className="muted">{displayProfile?.discord_username || discordName || "Discord 계정 연결됨"}</p><p>{displayProfile?.description || "프로필 소개가 없습니다."}</p></div></div>
@@ -499,6 +540,8 @@ export default function Home() {
         </section>}
       </div>
     </div>
+
+    {showRecommendPicker && <div className="modal-backdrop" role="presentation" onClick={() => setShowRecommendPicker(false)}><div className="modal recommend-picker" role="dialog" aria-modal="true" aria-label="추천할 익데 선택" onClick={(event) => event.stopPropagation()}><div className="section-heading"><div><p className="eyebrow">ADD RECOMMENDATION</p><h2>추천할 익데 선택</h2></div><button className="icon-button" onClick={() => setShowRecommendPicker(false)}><X size={18}/></button></div><input className="search" value={recommendQuery} onChange={(event) => setRecommendQuery(event.target.value)} placeholder="레벨 이름 또는 순위 검색"/><div className="recommend-picker-list">{levels.filter((level) => { const q = recommendQuery.trim().toLowerCase(); return !q || level.name.toLowerCase().includes(q) || String(level.position ?? "").includes(q); }).slice(0, 40).map((level) => <button className="friend-row recommend-level-option" key={level.id} onClick={() => { setRecommendLevel(level); setShowRecommendPicker(false); }}><span>#{level.position ?? "—"} {level.name}</span><Plus size={16}/></button>)}</div></div></div>}
 
     {bucketAddLevel && <div className="modal-backdrop" role="presentation" onClick={() => setBucketAddLevel(null)}><div className="modal" role="dialog" aria-modal="true" aria-label="버킷리스트 선택" onClick={(event) => event.stopPropagation()}><div className="section-heading"><div><p className="eyebrow">ADD TO BUCKET</p><h2>추가할 버킷리스트 선택</h2><p className="muted">#{bucketAddLevel.position ?? "—"} {bucketAddLevel.name}</p></div><button className="icon-button" onClick={() => setBucketAddLevel(null)}><X size={18}/></button></div><select value={bucketAddTargetId} onChange={(event) => setBucketAddTargetId(event.target.value)}>{buckets.map((bucket) => <option key={bucket.id} value={bucket.id}>{bucket.title}</option>)}</select><button className="primary full-button" disabled={!bucketAddTargetId} onClick={() => void addToBucket(bucketAddTargetId, bucketAddLevel)}>선택한 목록에 추가</button></div></div>}
 

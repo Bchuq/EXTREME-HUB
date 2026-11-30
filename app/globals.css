@@ -26,3 +26,14 @@
 .tag{font-size:10px;color:#c7beff;background:#8b7cff18;border:1px solid #8b7cff44;border-radius:20px;padding:3px 7px}
 .radar-wrap{position:relative;width:100%;height:260px;min-height:260px;min-width:0;overflow:visible}
 @media(max-width:760px){.heading-actions{justify-content:flex-start}.bucket-thumbnail{height:145px}}
+
+/* Community voting and recommendation picker */
+.vote-actions,.recommendation-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.vote-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:54px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--muted);font-size:11px}
+.vote-button:hover,.vote-button.voted{border-color:var(--accent);color:var(--accent);background:#8b7cff18}
+.recommendation-actions{align-self:center}
+.recommend-picker{max-height:min(82vh,760px)}
+.recommend-picker .search{width:100%;margin:0}
+.recommend-picker-list{overflow:auto;max-height:55vh;border-top:1px solid var(--line)}
+.recommend-level-option{width:100%;border:0;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+.recommend-level-option:hover{background:var(--panel2)}
