@@ -73,3 +73,17 @@
 .guestbook-entry-main{min-width:0;display:grid;gap:5px}
 .guestbook-entry-main>strong{font-size:12px}
 .guestbook-entry-main>p{margin:2px 0 0;font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.clear-sort-controls{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.clear-sort-controls button{border:1px solid var(--line);border-radius:7px;background:var(--panel2);color:var(--muted);padding:7px 9px;font-size:10px;white-space:nowrap}
+.clear-sort-controls button.active{border-color:var(--accent);background:#8b7cff18;color:var(--text)}
+@media(max-width:560px){.section-heading:has(.clear-sort-controls){align-items:flex-start;flex-direction:column}.clear-sort-controls{width:100%}.clear-sort-controls button{flex:1}}
+
+/* Level pagination and clear-record actions */
+.pagination-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;color:var(--muted);font-size:11px}
+.pagination-controls>div{display:flex;align-items:center;gap:10px}
+.pagination-controls>div>strong{color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pagination-controls button{display:inline-flex;align-items:center;gap:4px}
+.clear-row-actions{display:flex;align-items:center;gap:6px}
+.danger-button{color:#f07878}
+@media(max-width:560px){.pagination-controls{align-items:flex-start;flex-direction:column}.pagination-controls>div{width:100%;justify-content:space-between}.clear-row-actions{flex-shrink:0}}

@@ -77,3 +77,6 @@ Next.js, TypeScript, Supabase로 만든 Geometry Dash 익스트림 데몬 커뮤
 ## Guestbook restoration
 
 Run `GUESTBOOK-MIGRATION.sql` once in the Supabase SQL Editor to configure access to the existing `public.profile_guestbook` table. Existing entries are read directly from its `content` column and are not copied or deleted. Each author can keep one entry per profile and edit their own entry; the author or profile owner can delete an entry. The existing `enforce_guestbook_limit` trigger is preserved.
+
+### Clear-record deletion
+Run `CLEAR-DELETE-MIGRATION.sql` in the Supabase SQL Editor to enable secure deletion of only the signed-in user's own clear records.

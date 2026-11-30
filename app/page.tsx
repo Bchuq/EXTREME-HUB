@@ -24,6 +24,7 @@ type Clear = { id: string; level_id: string; level_name: string; aredl_position:
 type Notice = { id: string; type: string; title: string; message: string; payload: Record<string, unknown>; is_read: boolean; created_at: string };
 type Leader = { user_id: string; gd_nickname: string | null; avatar_url: string | null; points: number; clear_count: number };
 type Device = "PC" | "Mobile" | "iPad";
+type ClearSort = "points" | "name" | "order";
 type PublicRecommendation = { id: string; user_id: string; level_id: string; level_name: string; aredl_position: number | null; tags: string[]; created_at: string; recommender_name: string | null };
 type VoteSummary = { likes: number; dislikes: number; myVote: number | null };
 type VoteRow = { bucket_list_id?: string; recommendation_id?: string; user_id: string; vote: number };
@@ -58,6 +59,8 @@ export default function Home() {
   const [discordName, setDiscordName] = useState("");
   const [levels, setLevels] = useState<Level[]>([]);
   const [query, setQuery] = useState("");
+  const [levelPage, setLevelPage] = useState(1);
+  const levelPageSize = 25;
   const [loadingLevels, setLoadingLevels] = useState(true);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -69,6 +72,7 @@ export default function Home() {
   const [celebration, setCelebration] = useState<{ points: number; rankUp: boolean } | null>(null);
   const [leaderboard, setLeaderboard] = useState<Leader[]>([]);
   const [myClears, setMyClears] = useState<Clear[]>([]);
+  const [clearSort, setClearSort] = useState<ClearSort>("points");
   const [buckets, setBuckets] = useState<Bucket[]>([]);
   const [publicBuckets, setPublicBuckets] = useState<Bucket[]>([]);
   const [bucketItems, setBucketItems] = useState<Record<string, BucketItem[]>>({});
@@ -308,6 +312,14 @@ export default function Home() {
     const q = query.trim().toLowerCase();
     return levels.filter((level) => !q || level.name.toLowerCase().includes(q) || String(level.position ?? "").includes(q));
   }, [levels, query]);
+  const levelTotalPages = Math.max(1, Math.ceil(filteredLevels.length / levelPageSize));
+  const visibleLevels = useMemo(
+    () => filteredLevels.slice((levelPage - 1) * levelPageSize, levelPage * levelPageSize),
+    [filteredLevels, levelPage, levelPageSize],
+  );
+  useEffect(() => {
+    setLevelPage((current) => Math.min(current, levelTotalPages));
+  }, [levelTotalPages]);
 
   const myPoints = myClears.reduce((sum, clear) => sum + Number(clear.points ?? 0), 0);
   const hardest = [...myClears].sort((a, b) => (a.aredl_position || 999999) - (b.aredl_position || 999999))[0];
@@ -351,11 +363,22 @@ export default function Home() {
       setMessage(`기존 방명록 확인 실패: ${existingError.message}`);
       return;
     }
-    const result = existingEntry
-      ? await supabase.from("profile_guestbook").update({ content }).eq("id", existingEntry.id)
-      : await supabase.from("profile_guestbook").insert({ profile_id: guestbookProfileId, author_id: userId, content });
+    if (existingEntry) {
+      setGuestbookBusy(false);
+      setGuestbookDraft("");
+      setMessage("이 프로필에는 이미 방명록을 작성했습니다. 한 프로필에는 한 번만 작성할 수 있습니다.");
+      return;
+    }
+    const result = await supabase
+      .from("profile_guestbook")
+      .insert({ profile_id: guestbookProfileId, author_id: userId, content });
     setGuestbookBusy(false);
-    if (result.error) { setMessage(`방명록 등록 실패: ${result.error.message}`); return; }
+    if (result.error) {
+      setMessage(result.error.code === "23505"
+        ? "이 프로필에는 이미 방명록을 작성했습니다."
+        : `방명록 등록 실패: ${result.error.message}`);
+      return;
+    }
     setGuestbookDraft("");
     await loadGuestbook();
   };
@@ -367,9 +390,34 @@ export default function Home() {
     setGuestbookEntries((current) => current.filter((item) => item.id !== entry.id));
   };
 
+  const deleteClear = async (clear: Clear) => {
+    if (!userId || (viewedProfileId && viewedProfileId !== userId)) return;
+    const confirmed = window.confirm(`"${clear.level_name}" 클리어 기록을 삭제할까요?`);
+    if (!confirmed) return;
+    const { error } = await supabase.from("clears").delete().eq("id", clear.id).eq("user_id", userId);
+    if (error) {
+      setMessage(`클리어 기록 삭제 실패: ${error.message}`);
+      return;
+    }
+    setMyClears((current) => current.filter((item) => item.id !== clear.id));
+    await loadLeaderboard();
+    setMessage(`${clear.level_name} 클리어 기록을 삭제했습니다.`);
+  };
+
   const viewingOwnProfile = !viewedProfileId || viewedProfileId === userId;
   const displayProfile = viewingOwnProfile ? profile : viewedProfile;
   const displayClears = viewingOwnProfile ? myClears : viewedClears;
+  const sortedDisplayClears = useMemo(() => {
+    const sorted = [...displayClears];
+    if (clearSort === "points") {
+      sorted.sort((a, b) => Number(b.points ?? 0) - Number(a.points ?? 0));
+    } else if (clearSort === "name") {
+      sorted.sort((a, b) => a.level_name.localeCompare(b.level_name, "ko"));
+    } else {
+      sorted.sort((a, b) => new Date(a.cleared_at).getTime() - new Date(b.cleared_at).getTime());
+    }
+    return sorted;
+  }, [displayClears, clearSort]);
   const displayBuckets = viewingOwnProfile ? buckets : viewedBuckets;
   const displayFavorites = viewingOwnProfile ? favorites.map((id) => ({ level_id: id, level_name: levels.find((level) => level.id === id)?.name ?? id, aredl_position: levels.find((level) => level.id === id)?.position ?? null })) : viewedFavorites;
   const displayHardest = [...displayClears].sort((a, b) => (a.aredl_position || 999999) - (b.aredl_position || 999999))[0];
@@ -619,8 +667,8 @@ export default function Home() {
 
         {tab === "levels" && <section>
           <div className="page-heading"><div><p className="eyebrow">AREDL DATABASE</p><h1>익스트림 데몬 리스트</h1><p className="muted">레벨을 검색하고 클리어를 등록하거나 친구에게 추천하세요.</p></div><div className="heading-actions"><span className="muted-pill">{levels.length} LEVELS</span><button className="small-button" onClick={() => void loadLevels()} disabled={loadingLevels}><RefreshCw size={14}/> 새로고침</button></div></div>
-          <label className="search-wrap"><Search size={18}/><input className="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="레벨 이름 또는 순위 검색..."/></label>
-          {loadingLevels ? <div className="empty-panel">AREDL 목록을 불러오는 중...</div> : <div className="level-list">{filteredLevels.slice(0, 100).map((level) => <article className="level-row" key={level.id}><span className="rank">#{level.position ?? "—"}</span><div className="level-info"><strong>{level.name}</strong><span className="muted">{level.tags.join(" · ") || "태그 없음"}</span></div><LevelMenu level={level}/></article>)}{filteredLevels.length === 0 && <p className="empty">검색 결과가 없습니다.</p>}</div>}
+          <label className="search-wrap"><Search size={18}/><input className="search" value={query} onChange={(event) => { setQuery(event.target.value); setLevelPage(1); }} placeholder="레벨 이름 또는 순위 검색..."/></label>
+          {loadingLevels ? <div className="empty-panel">AREDL 목록을 불러오는 중...</div> : <><div className="level-list">{visibleLevels.map((level) => <article className="level-row" key={level.id}><span className="rank">#{level.position ?? "—"}</span><div className="level-info"><strong>{level.name}</strong><span className="muted">{level.tags.join(" · ") || "태그 없음"}</span></div><LevelMenu level={level}/></article>)}{filteredLevels.length === 0 && <p className="empty">검색 결과가 없습니다.</p>}</div>{filteredLevels.length > 0 && <div className="pagination-controls"><span>{filteredLevels.length}개 중 {(levelPage - 1) * levelPageSize + 1}–{Math.min(levelPage * levelPageSize, filteredLevels.length)}개</span><div><button className="small-button" onClick={() => setLevelPage((page) => Math.max(1, page - 1))} disabled={levelPage <= 1}><ChevronLeft size={15}/> 이전</button><strong>{levelPage} / {levelTotalPages}</strong><button className="small-button" onClick={() => setLevelPage((page) => Math.min(levelTotalPages, page + 1))} disabled={levelPage >= levelTotalPages}>다음 <ChevronRight size={15}/></button></div></div>}</>}
         </section>}
 
         {tab === "leaderboard" && <section><div className="page-heading"><div><p className="eyebrow">RANKING</p><h1>유저 리더보드</h1><p className="muted">중복 레벨은 최고 점수만 반영합니다.</p></div><button className="small-button" onClick={() => void loadLeaderboard()}><RefreshCw size={14}/> 새로고침</button></div>
@@ -651,14 +699,16 @@ export default function Home() {
               <div className="stats-grid"><div><span>순위</span><strong>{displayRank > 0 ? `#${displayRank}` : "—"}</strong></div><div><span>점수</span><strong>{displayPoints.toFixed(2)}</strong></div><div><span>클리어</span><strong>{displayClears.length}</strong></div><div><span>하디스트</span><strong>{displayHardest ? `#${displayHardest.aredl_position}` : "—"}</strong><small>{displayHardest?.level_name ?? "기록 없음"}</small></div></div>
             </div>
             <div className="panel guestbook-panel"><div className="section-heading"><div><p className="eyebrow">PLAYER GUESTBOOK</p><h2>방명록 <span className="guestbook-count">{guestbookEntries.length}</span></h2></div><button className="small-button" onClick={() => void loadGuestbook()}>새로고침</button></div>
-              {userId && guestbookProfileId !== userId && <div className="guestbook-compose"><textarea value={guestbookDraft} maxLength={300} onChange={(event) => setGuestbookDraft(event.target.value)} placeholder="이 플레이어에게 방명록을 남겨보세요. (최대 300자)"/><div><small>{guestbookDraft.length}/300</small><button className="primary" onClick={() => void submitGuestbookEntry()} disabled={guestbookBusy || !guestbookDraft.trim()}>{guestbookBusy ? "등록 중..." : "등록"}</button></div></div>}
+              {userId && guestbookProfileId !== userId && (guestbookEntries.some((entry) => entry.author_id === userId)
+                ? <p className="notice-inline">이 프로필에는 이미 방명록을 작성했습니다. 한 프로필에는 한 번만 작성할 수 있습니다.</p>
+                : <div className="guestbook-compose"><textarea value={guestbookDraft} maxLength={300} onChange={(event) => setGuestbookDraft(event.target.value)} placeholder="이 플레이어에게 방명록을 남겨보세요. (최대 300자)"/><div><small>{guestbookDraft.length}/300</small><button className="primary" onClick={() => void submitGuestbookEntry()} disabled={guestbookBusy || !guestbookDraft.trim()}>{guestbookBusy ? "등록 중..." : "등록"}</button></div></div>)}
               {guestbookEntries.map((entry) => <article className="guestbook-entry" key={entry.id}><div className="guestbook-entry-main"><strong>{entry.author_name || "알 수 없는 사용자"}</strong><small>{new Date(entry.created_at).toLocaleString("ko-KR")}</small><p>{entry.content}</p></div>{userId && (entry.author_id === userId || entry.profile_id === userId) && <button className="icon-button" title="방명록 삭제" onClick={() => void deleteGuestbookEntry(entry)}><Trash2 size={15}/></button>}</article>)}
               {guestbookEntries.length === 0 && <p className="empty">아직 방명록이 없습니다.</p>}
             </div>
             <div className="profile-grid"><div className="panel"><div className="section-heading"><div><p className="eyebrow">SKILLSET</p><h2>실력 분석</h2></div></div><SkillRadar scores={calculateSkillProfile(displayClears.map((clear) => levels.find((level) => level.id === clear.level_id)?.tags ?? clear.tags ?? []))}/><p className="muted tiny">클리어한 레벨의 AREDL 태그를 종합합니다. 매핑되지 않은 태그는 계산에서 제외됩니다.</p></div>
               <div className="panel"><div className="section-heading"><h2>즐겨찾기 레벨</h2><Heart size={17}/></div>{displayFavorites.map((favorite) => <p className="compact-row" key={favorite.level_id}>#{favorite.aredl_position ?? "—"} {favorite.level_name}</p>)}{displayFavorites.length === 0 && <p className="empty">즐겨찾기한 레벨이 없습니다.</p>}</div></div>
             <div className="panel"><div className="section-heading"><h2>내 버킷리스트</h2><ListChecks size={17}/></div>{displayBuckets.map((bucket) => <p className="compact-row" key={bucket.id}>{bucket.title} <span>{bucket.is_public ? "공개" : "비공개"}</span></p>)}{displayBuckets.length === 0 && <p className="empty">공개된 버킷리스트가 없습니다.</p>}</div>
-            <div className="panel"><div className="section-heading"><h2>클리어 기록</h2><span>{displayClears.length}개</span></div>{displayClears.map((clear) => <div className="clear-row" key={clear.id}><div><strong>#{clear.aredl_position} {clear.level_name}</strong><small>{clear.device} · {clear.cbf ? "CBF" : `${clear.fps ?? "?"} FPS`} · {new Date(clear.cleared_at).toLocaleDateString("ko-KR")}</small></div><span>{Number(clear.points).toFixed(2)} P</span>{viewingOwnProfile && <button className="small-button" onClick={() => { const url = window.prompt("클리어 영상 URL", clear.video_url ?? ""); if (url === null) return; void supabase.from("clears").update({ video_url: url.trim() || null }).eq("id", clear.id).then(({ error }) => setMessage(error ? error.message : "영상 URL을 저장했습니다.")); }}>영상 추가</button>}</div>)}</div>
+            <div className="panel"><div className="section-heading"><div><h2>클리어 기록</h2><span className="muted tiny">{displayClears.length}개</span></div><div className="clear-sort-controls" role="group" aria-label="클리어 기록 정렬"><button type="button" className={clearSort === "points" ? "active" : ""} onClick={() => setClearSort("points")}>점수순</button><button type="button" className={clearSort === "name" ? "active" : ""} onClick={() => setClearSort("name")}>이름순</button><button type="button" className={clearSort === "order" ? "active" : ""} onClick={() => setClearSort("order")}>깬 순서순</button></div></div>{sortedDisplayClears.map((clear) => <div className="clear-row" key={clear.id}><div><strong>#{clear.aredl_position} {clear.level_name}</strong><small>{clear.device} · {clear.cbf ? "CBF" : `${clear.fps ?? "?"} FPS`} · {new Date(clear.cleared_at).toLocaleDateString("ko-KR")}</small></div><span>{Number(clear.points).toFixed(2)} P</span>{viewingOwnProfile && <div className="clear-row-actions"><button className="small-button" onClick={() => { const url = window.prompt("클리어 영상 URL", clear.video_url ?? ""); if (url === null) return; void supabase.from("clears").update({ video_url: url.trim() || null }).eq("id", clear.id).then(({ error }) => setMessage(error ? error.message : "영상 URL을 저장했습니다.")); }}>영상 추가</button><button className="icon-button danger-button" title="클리어 기록 삭제" aria-label={`${clear.level_name} 기록 삭제`} onClick={() => void deleteClear(clear)}><Trash2 size={15}/></button></div>}</div>)}</div>
           </>}
         </section>}
       </div>
