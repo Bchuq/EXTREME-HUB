@@ -65,6 +65,7 @@ export default function Home() {
   const [celebration, setCelebration] = useState<{ points: number; rankUp: boolean } | null>(null);
   const [leaderboard, setLeaderboard] = useState<Leader[]>([]);
   const [myClears, setMyClears] = useState<Clear[]>([]);
+  const [clearSort, setClearSort] = useState<"points" | "name">("points");
   const [buckets, setBuckets] = useState<Bucket[]>([]);
   const [publicBuckets, setPublicBuckets] = useState<Bucket[]>([]);
   const [bucketItems, setBucketItems] = useState<Record<string, BucketItem[]>>({});
@@ -137,6 +138,32 @@ export default function Home() {
     if (error) { setMessage(`클리어 기록 조회 실패: ${error.message}`); return; }
     setMyClears((data ?? []) as Clear[]);
   }, [userId]);
+
+  const deleteClear = async (clearId: string) => {
+    if (!window.confirm("이 클리어 기록을 삭제할까요?")) return;
+
+    setBusy(true);
+
+    try {
+      const response = await fetch(
+        `/api/clears?id=${encodeURIComponent(clearId)}`,
+        { method: "DELETE" },
+      );
+
+      const result = await response.json() as { error?: string };
+
+      if (!response.ok) {
+        throw new Error(result.error ?? "삭제 실패");
+      }
+
+      await loadClears();
+      setMessage("클리어 기록을 삭제했습니다.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "삭제 실패");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const loadPublicBuckets = useCallback(async () => {
     const { data, error } = await supabase.from("bucket_lists").select("*").eq("is_public", true).order("created_at", { ascending: false }).limit(100);
@@ -278,6 +305,13 @@ export default function Home() {
   const viewingOwnProfile = !viewedProfileId || viewedProfileId === userId;
   const displayProfile = viewingOwnProfile ? profile : viewedProfile;
   const displayClears = viewingOwnProfile ? myClears : viewedClears;
+  const sortedDisplayClears = [...displayClears].sort((a, b) => {
+    if (clearSort === "points") {
+      return Number(b.points) - Number(a.points);
+    }
+
+    return a.level_name.localeCompare(b.level_name, "ko");
+  });
   const displayBuckets = viewingOwnProfile ? buckets : viewedBuckets;
   const displayFavorites = viewingOwnProfile ? favorites.map((id) => ({ level_id: id, level_name: levels.find((level) => level.id === id)?.name ?? id, aredl_position: levels.find((level) => level.id === id)?.position ?? null })) : viewedFavorites;
   const displayHardest = [...displayClears].sort((a, b) => (a.aredl_position || 999999) - (b.aredl_position || 999999))[0];
@@ -528,14 +562,117 @@ export default function Home() {
         </section>}
         {tab === "profile" && <section><div className="page-heading"><div><p className="eyebrow">PLAYER PROFILE</p><h1>프로필</h1><p className="muted">클리어 기록, 즐겨찾기, 버킷리스트와 실력 분석.</p>{viewedProfileId && <button className="text-button" onClick={() => setViewedProfileId(null)}>내 프로필로 돌아가기</button>}</div></div>
           {!userId ? <div className="empty-panel">프로필을 보려면 로그인해 주세요.<button className="primary" onClick={login}>Discord 로그인</button></div> : viewedProfileId && !viewedProfile ? <div className="empty-panel">프로필을 불러오는 중...</div> : <>
-            <div className="profile-card profile-wide"><div className="profile-top">{safeImage(displayProfile?.avatar_url) ? <img className="profile-avatar" src={displayProfile?.avatar_url ?? ""} alt="프로필 이미지"/> : <div className="avatar">{avatarFallback(displayProfile?.gd_nickname ?? discordName)}</div>}<div><h2>{displayProfile?.gd_nickname ?? "GD 닉네임 미설정"}</h2><p className="muted">{displayProfile?.discord_username || discordName || "Discord 계정 연결됨"}</p><p>{displayProfile?.description || "프로필 소개가 없습니다."}</p></div></div>
+            <div className="profile-card profile-wide"><div className="profile-top">{safeImage(displayProfile?.avatar_url) ? <img className="profile-avatar" src={displayProfile?.avatar_url ?? ""} alt="프로필 이미지"/> : <div className="avatar">{avatarFallback(displayProfile?.gd_nickname ?? discordName)}</div>}<div><h2>{displayProfile?.gd_nickname ?? "GD 닉네임 미설정"}</h2><p className="muted">
+  {viewingOwnProfile
+    ? displayProfile?.discord_username || discordName || "Discord 계정 연결됨"
+    : displayProfile?.discord_username || "Discord 닉네임 미등록"}
+</p><p>{displayProfile?.description || "프로필 소개가 없습니다."}</p></div></div>
               {viewingOwnProfile && <div className="profile-edit"><label>GD 닉네임<input value={profile?.gd_nickname ?? ""} maxLength={32} onChange={(event) => setProfile((prev) => prev ? { ...prev, gd_nickname: event.target.value } : prev)}/></label><label>프로필 소개 (최대 20자)<input value={profileDescription} maxLength={20} onChange={(event) => setProfileDescription(event.target.value)}/></label><label>프로필 이미지 URL (HTTPS)<input value={avatarUrl} onChange={(event) => setAvatarUrl(event.target.value)} placeholder="https://example.com/avatar.png"/></label><button className="primary" onClick={() => void saveProfile()} disabled={busy}>프로필 저장</button></div>}
               <div className="stats-grid"><div><span>순위</span><strong>{displayRank > 0 ? `#${displayRank}` : "—"}</strong></div><div><span>점수</span><strong>{displayPoints.toFixed(2)}</strong></div><div><span>클리어</span><strong>{displayClears.length}</strong></div><div><span>하디스트</span><strong>{displayHardest ? `#${displayHardest.aredl_position}` : "—"}</strong><small>{displayHardest?.level_name ?? "기록 없음"}</small></div></div>
             </div>
             <div className="profile-grid"><div className="panel"><div className="section-heading"><div><p className="eyebrow">SKILLSET</p><h2>실력 분석</h2></div></div><SkillRadar scores={calculateSkillProfile(displayClears.map((clear) => levels.find((level) => level.id === clear.level_id)?.tags ?? clear.tags ?? []))}/><p className="muted tiny">클리어한 레벨의 AREDL 태그를 종합합니다. 매핑되지 않은 태그는 계산에서 제외됩니다.</p></div>
               <div className="panel"><div className="section-heading"><h2>즐겨찾기 레벨</h2><Heart size={17}/></div>{displayFavorites.map((favorite) => <p className="compact-row" key={favorite.level_id}>#{favorite.aredl_position ?? "—"} {favorite.level_name}</p>)}{displayFavorites.length === 0 && <p className="empty">즐겨찾기한 레벨이 없습니다.</p>}</div></div>
             <div className="panel"><div className="section-heading"><h2>내 버킷리스트</h2><ListChecks size={17}/></div>{displayBuckets.map((bucket) => <p className="compact-row" key={bucket.id}>{bucket.title} <span>{bucket.is_public ? "공개" : "비공개"}</span></p>)}{displayBuckets.length === 0 && <p className="empty">공개된 버킷리스트가 없습니다.</p>}</div>
-            <div className="panel"><div className="section-heading"><h2>클리어 기록</h2><span>{displayClears.length}개</span></div>{displayClears.map((clear) => <div className="clear-row" key={clear.id}><div><strong>#{clear.aredl_position} {clear.level_name}</strong><small>{clear.device} · {clear.cbf ? "CBF" : `${clear.fps ?? "?"} FPS`} · {new Date(clear.cleared_at).toLocaleDateString("ko-KR")}</small></div><span>{Number(clear.points).toFixed(2)} P</span>{viewingOwnProfile && <button className="small-button" onClick={() => { const url = window.prompt("클리어 영상 URL", clear.video_url ?? ""); if (url === null) return; void supabase.from("clears").update({ video_url: url.trim() || null }).eq("id", clear.id).then(({ error }) => setMessage(error ? error.message : "영상 URL을 저장했습니다.")); }}>영상 추가</button>}</div>)}</div>
+            <div className="panel">
+  <div className="section-heading">
+    <h2>클리어 기록</h2>
+
+    <div className="heading-actions">
+      <select
+        value={clearSort}
+        onChange={(event) =>
+          setClearSort(event.target.value as "points" | "name")
+        }
+      >
+        <option value="points">점수순</option>
+        <option value="name">이름순</option>
+      </select>
+
+      <span>{displayClears.length}개</span>
+    </div>
+  </div>
+
+  {[...displayClears]
+    .sort((a, b) => {
+      if (clearSort === "points") {
+        return Number(b.points) - Number(a.points);
+      }
+
+      return a.level_name.localeCompare(b.level_name, "ko");
+    })
+    .map((clear) => (
+      <div className="clear-row" key={clear.id}>
+        <div>
+          <strong>
+            #{clear.aredl_position} {clear.level_name}
+          </strong>
+
+          <small>
+            {clear.device} · {clear.cbf ? "CBF" : `${clear.fps ?? "?"} FPS`}
+            {" · "}
+            {new Date(clear.cleared_at).toLocaleDateString("ko-KR")}
+          </small>
+        </div>
+
+        <span>{Number(clear.points).toFixed(2)} P</span>
+
+        {clear.video_url && (
+          <a
+            className="small-button"
+            href={clear.video_url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            영상 보기
+          </a>
+        )}
+
+        {viewingOwnProfile && (
+          <>
+            <button
+              className="small-button"
+              onClick={() => {
+                const url = window.prompt(
+                  "클리어 영상 URL을 입력하세요. 비워두면 삭제됩니다.",
+                  clear.video_url ?? "",
+                );
+
+                if (url === null) return;
+
+                void supabase
+                  .from("clears")
+                  .update({ video_url: url.trim() || null })
+                  .eq("id", clear.id)
+                  .eq("user_id", userId)
+                  .then(({ error }) => {
+                    if (error) {
+                      setMessage(error.message);
+                    } else {
+                      setMessage("영상 URL을 저장했습니다.");
+                      void loadClears();
+                    }
+                  });
+              }}
+            >
+              영상 수정
+            </button>
+
+            <button
+              className="small-button"
+              disabled={busy}
+              onClick={() => void deleteClear(clear.id)}
+            >
+              <Trash2 size={14} /> 삭제
+            </button>
+          </>
+        )}
+      </div>
+    ))}
+
+  {displayClears.length === 0 && (
+    <p className="empty">등록된 클리어 기록이 없습니다.</p>
+  )}
+</div>
           </>}
         </section>}
       </div>
