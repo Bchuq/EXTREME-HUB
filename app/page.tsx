@@ -311,12 +311,66 @@ export default function Home() {
   }
 
   async function addToBucket(bucketId: string, level: Level) {
-    const current = bucketItems[bucketId] ?? [];
-    if (current.some((item) => item.level_id === level.id)) return setMessage("이미 추가된 레벨입니다.");
-    if (current.length >= 30) return setMessage("버킷리스트 하나에는 최대 30개까지 추가할 수 있습니다.");
-    const { error } = await supabase.from("eh_bucket_items").insert({ bucket_list_id: bucketId, level_id: level.id, level_name: level.name, aredl_position: level.position ?? 0, tags: level.tags, is_completed: false });
-    if (error) setMessage(`레벨 추가 실패: ${error.message}`);
-    else { await loadBucketItems(bucketId); setMessage(`${level.name}을(를) 버킷리스트에 추가했습니다.`); }
+    // Check the current database records instead of relying only on local state.
+    const { data: existing, error: checkError } = await supabase
+      .from("eh_bucket_items")
+      .select("id")
+      .eq("bucket_list_id", bucketId)
+      .eq("level_id", level.id)
+      .maybeSingle();
+
+    if (checkError) {
+      setMessage(`중복 확인 실패: ${checkError.message}`);
+      return;
+    }
+
+    if (existing) {
+      setMessage("이미 이 버킷리스트에 추가된 레벨입니다.");
+      await loadBucketItems(bucketId);
+      return;
+    }
+
+    // Check the bucket item limit.
+    const { count, error: countError } = await supabase
+      .from("eh_bucket_items")
+      .select("*", { count: "exact", head: true })
+      .eq("bucket_list_id", bucketId);
+
+    if (countError) {
+      setMessage(`레벨 개수 확인 실패: ${countError.message}`);
+      return;
+    }
+
+    if ((count ?? 0) >= 30) {
+      setMessage("버킷리스트 하나에는 최대 30개까지 추가할 수 있습니다.");
+      return;
+    }
+
+    const { error } = await supabase
+      .from("eh_bucket_items")
+      .insert({
+        bucket_list_id: bucketId,
+        level_id: level.id,
+        level_name: level.name,
+        aredl_position: level.position ?? 0,
+        tags: level.tags,
+        is_completed: false,
+      });
+
+    if (error) {
+      // Handle duplicate insertion, including simultaneous requests.
+      if (error.code === "23505") {
+        setMessage("이미 이 버킷리스트에 추가된 레벨입니다.");
+        await loadBucketItems(bucketId);
+        return;
+      }
+
+      setMessage(`레벨 추가 실패: ${error.message}`);
+      return;
+    }
+
+    await loadBucketItems(bucketId);
+    setMessage(`${level.name}을(를) 버킷리스트에 추가했습니다.`);
   }
 
   async function toggleBucketItem(item: BucketItem) {
