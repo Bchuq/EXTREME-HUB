@@ -27,6 +27,14 @@ type Device = "PC" | "Mobile" | "iPad";
 type PublicRecommendation = { id: string; user_id: string; level_id: string; level_name: string; aredl_position: number | null; tags: string[]; created_at: string; recommender_name: string | null };
 type VoteSummary = { likes: number; dislikes: number; myVote: number | null };
 type VoteRow = { bucket_list_id?: string; recommendation_id?: string; user_id: string; vote: number };
+type GuestbookEntry = {
+  id: string;
+  profile_id: string;
+  author_id: string;
+  content: string;
+  created_at: string;
+  author_name: string | null;
+};
 
 const supabase = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
 const tabs: { id: Tab; label: string; icon: typeof Flame }[] = [
@@ -90,6 +98,10 @@ export default function Home() {
   const [profileDescription, setProfileDescription] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [recommendLevel, setRecommendLevel] = useState<Level | null>(null);
+  const [guestbook, setGuestbook] = useState<GuestbookEntry[]>([]);
+  const [guestbookInput, setGuestbookInput] = useState("");
+  const [guestbookLoading, setGuestbookLoading] = useState(false);
+
 
   const userId = user?.id ?? null;
 
@@ -293,6 +305,69 @@ export default function Home() {
   useEffect(() => {
     if (activeBucket) void loadBucketItems(activeBucket);
   }, [activeBucket, loadBucketItems]);
+
+  useEffect(() => {
+    if (!viewedProfileId) {
+      setGuestbook([]);
+      return;
+    }
+
+    let active = true;
+
+    void (async () => {
+      setGuestbookLoading(true);
+
+      const { data, error } = await supabase
+        .from("profile_guestbook")
+        .select("id,profile_id,author_id,content,created_at")
+        .eq("profile_id", viewedProfileId)
+        .order("created_at", { ascending: false });
+
+      if (!active) return;
+
+      if (error) {
+        setMessage(`방명록 조회 실패: ${error.message}`);
+        setGuestbookLoading(false);
+        return;
+      }
+
+      const entries = data ?? [];
+      const authorIds = [...new Set(entries.map((entry) => entry.author_id))];
+
+      const { data: authors, error: authorError } = authorIds.length
+        ? await supabase
+            .from("profiles")
+            .select("id,gd_nickname,discord_username")
+            .in("id", authorIds)
+        : { data: [], error: null };
+
+      if (!active) return;
+
+      if (authorError) {
+        setMessage(`작성자 조회 실패: ${authorError.message}`);
+      }
+
+      const authorMap = new Map(
+        (authors ?? []).map((author) => [
+          author.id,
+          author.gd_nickname || author.discord_username || "알 수 없는 사용자",
+        ]),
+      );
+
+      setGuestbook(
+        entries.map((entry) => ({
+          ...entry,
+          author_name: authorMap.get(entry.author_id) ?? "알 수 없는 사용자",
+        })),
+      );
+
+      setGuestbookLoading(false);
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [viewedProfileId]);
 
   const filteredLevels = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -512,6 +587,123 @@ window.setTimeout(() => setCelebration(null), 4200);
     </div>;
   }
 
+  async function addGuestbookEntry() {
+    if (!userId) {
+      setMessage("로그인이 필요합니다.");
+      return;
+    }
+
+    if (!viewedProfileId || viewingOwnProfile) {
+      setMessage("다른 사람의 프로필에만 작성할 수 있습니다.");
+      return;
+    }
+
+    const content = guestbookInput.trim();
+
+    if (!content) {
+      setMessage("방명록 내용을 입력해 주세요.");
+      return;
+    }
+
+    if (content.length > 300) {
+      setMessage("방명록은 300자까지 작성할 수 있습니다.");
+      return;
+    }
+
+    if (guestbook.some((entry) => entry.author_id === userId)) {
+      setMessage("이미 이 프로필에 방명록을 작성했습니다.");
+      return;
+    }
+
+    if (guestbook.length >= 30) {
+      setMessage("방명록은 최대 30개까지 작성할 수 있습니다.");
+      return;
+    }
+
+    setBusy(true);
+
+    const { error } = await supabase
+      .from("profile_guestbook")
+      .insert({
+        profile_id: viewedProfileId,
+        author_id: userId,
+        content,
+      });
+
+    if (error) {
+      setMessage(
+        error.code === "23505"
+          ? "이미 방명록을 작성했습니다."
+          : error.message,
+      );
+    } else {
+      setGuestbookInput("");
+      setMessage("방명록을 작성했습니다.");
+
+      const { data } = await supabase
+        .from("profile_guestbook")
+        .select("id,profile_id,author_id,content,created_at")
+        .eq("profile_id", viewedProfileId)
+        .order("created_at", { ascending: false });
+
+      const entries = data ?? [];
+      const authorIds = [...new Set(entries.map((entry) => entry.author_id))];
+
+      const { data: authors } = authorIds.length
+        ? await supabase
+            .from("profiles")
+            .select("id,gd_nickname,discord_username")
+            .in("id", authorIds)
+        : { data: [] };
+
+      const authorMap = new Map(
+        (authors ?? []).map((author) => [
+          author.id,
+          author.gd_nickname || author.discord_username || "알 수 없는 사용자",
+        ]),
+      );
+
+      setGuestbook(
+        entries.map((entry) => ({
+          ...entry,
+          author_name: authorMap.get(entry.author_id) ?? "알 수 없는 사용자",
+        })),
+      );
+    }
+
+    setBusy(false);
+  }
+
+  async function deleteGuestbookEntry(entryId: string) {
+    if (!userId) return;
+
+    const entry = guestbook.find((item) => item.id === entryId);
+    if (!entry) return;
+
+    if (
+      entry.author_id !== userId &&
+      viewedProfileId !== userId
+    ) {
+      setMessage("삭제 권한이 없습니다.");
+      return;
+    }
+
+    if (!window.confirm("이 방명록을 삭제할까요?")) return;
+
+    const { error } = await supabase
+      .from("profile_guestbook")
+      .delete()
+      .eq("id", entryId);
+
+    if (error) {
+      setMessage(`삭제 실패: ${error.message}`);
+      return;
+    }
+
+    setGuestbook((prev) => prev.filter((item) => item.id !== entryId));
+    setMessage("방명록을 삭제했습니다.");
+  }
+
   return <main className="shell">
     <header className="topbar">
       <a className="brand" href="/">EXTREME<span className="brand-muted">HUB</span></a>
@@ -574,6 +766,81 @@ window.setTimeout(() => setCelebration(null), 4200);
               {viewingOwnProfile && <div className="profile-edit"><label>GD 닉네임<input value={profile?.gd_nickname ?? ""} maxLength={32} onChange={(event) => setProfile((prev) => prev ? { ...prev, gd_nickname: event.target.value } : prev)}/></label><label>프로필 소개 (최대 20자)<input value={profileDescription} maxLength={20} onChange={(event) => setProfileDescription(event.target.value)}/></label><label>프로필 이미지 URL (HTTPS)<input value={avatarUrl} onChange={(event) => setAvatarUrl(event.target.value)} placeholder="https://example.com/avatar.png"/></label><button className="primary" onClick={() => void saveProfile()} disabled={busy}>프로필 저장</button></div>}
               <div className="stats-grid"><div><span>순위</span><strong>{displayRank > 0 ? `#${displayRank}` : "—"}</strong></div><div><span>점수</span><strong>{displayPoints.toFixed(2)}</strong></div><div><span>클리어</span><strong>{displayClears.length}</strong></div><div><span>하디스트</span><strong>{displayHardest ? `#${displayHardest.aredl_position}` : "—"}</strong><small>{displayHardest?.level_name ?? "기록 없음"}</small></div></div>
             </div>
+            <div className="panel guestbook-panel">
+  <div className="section-heading">
+    <div>
+      <p className="eyebrow">PLAYER GUESTBOOK</p>
+      <h2>방명록</h2>
+    </div>
+
+    <span>{guestbook.length} / 30</span>
+  </div>
+
+  {!viewingOwnProfile && (
+    <div className="guestbook-form">
+      {guestbook.some((entry) => entry.author_id === userId) ? (
+        <p className="muted">이미 이 프로필에 방명록을 작성했습니다.</p>
+      ) : guestbook.length >= 30 ? (
+        <p className="muted">방명록이 가득 찼습니다.</p>
+      ) : (
+        <>
+          <textarea
+            value={guestbookInput}
+            onChange={(event) => setGuestbookInput(event.target.value)}
+            placeholder="이 플레이어에게 메시지를 남겨보세요."
+            maxLength={300}
+            rows={3}
+          />
+
+          <div className="guestbook-form-footer">
+            <small>{guestbookInput.length} / 300</small>
+
+            <button
+              className="primary"
+              disabled={busy || !guestbookInput.trim()}
+              onClick={() => void addGuestbookEntry()}
+            >
+              작성하기
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )}
+
+  {guestbookLoading ? (
+    <p className="empty">방명록을 불러오는 중...</p>
+  ) : guestbook.length === 0 ? (
+    <p className="empty">아직 작성된 방명록이 없습니다.</p>
+  ) : (
+    <div className="guestbook-list">
+      {guestbook.map((entry) => (
+        <article className="guestbook-entry" key={entry.id}>
+          <div className="guestbook-entry-header">
+            <strong>{entry.author_name}</strong>
+
+            <div>
+              <small>
+                {new Date(entry.created_at).toLocaleDateString("ko-KR")}
+              </small>
+
+              {(entry.author_id === userId || viewingOwnProfile) && (
+                <button
+                  className="text-button"
+                  onClick={() => void deleteGuestbookEntry(entry.id)}
+                >
+                  삭제
+                </button>
+              )}
+            </div>
+          </div>
+
+          <p>{entry.content}</p>
+        </article>
+      ))}
+    </div>
+  )}
+</div>
             <div className="profile-grid"><div className="panel"><div className="section-heading"><div><p className="eyebrow">SKILLSET</p><h2>실력 분석</h2></div></div><SkillRadar scores={calculateSkillProfile(displayClears.map((clear) => levels.find((level) => level.id === clear.level_id)?.tags ?? clear.tags ?? []))}/><p className="muted tiny">클리어한 레벨의 AREDL 태그를 종합합니다. 매핑되지 않은 태그는 계산에서 제외됩니다.</p></div>
               <div className="panel"><div className="section-heading"><h2>즐겨찾기 레벨</h2><Heart size={17}/></div>{displayFavorites.map((favorite) => <p className="compact-row" key={favorite.level_id}>#{favorite.aredl_position ?? "—"} {favorite.level_name}</p>)}{displayFavorites.length === 0 && <p className="empty">즐겨찾기한 레벨이 없습니다.</p>}</div></div>
             <div className="panel"><div className="section-heading"><h2>내 버킷리스트</h2><ListChecks size={17}/></div>{displayBuckets.map((bucket) => <p className="compact-row" key={bucket.id}>{bucket.title} <span>{bucket.is_public ? "공개" : "비공개"}</span></p>)}{displayBuckets.length === 0 && <p className="empty">공개된 버킷리스트가 없습니다.</p>}</div>

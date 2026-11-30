@@ -68,3 +68,69 @@
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+.guestbook-panel {
+  margin-bottom: 20px;
+}
+
+.guestbook-form {
+  margin-bottom: 20px;
+}
+
+.guestbook-form textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 80px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  color: inherit;
+  font: inherit;
+}
+
+.guestbook-form-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.guestbook-form-footer small {
+  color: var(--muted);
+}
+
+.guestbook-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.guestbook-entry {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.guestbook-entry-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.guestbook-entry-header > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.guestbook-entry-header small {
+  color: var(--muted);
+}
+
+.guestbook-entry p {
+  margin: 10px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
