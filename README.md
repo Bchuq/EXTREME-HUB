@@ -63,3 +63,17 @@ Next.js, TypeScript, Supabase로 만든 Geometry Dash 익스트림 데몬 커뮤
 - 접기 가능한 AREDL 순위 사이드바
 
 주의: `FEATURES-MIGRATION.sql`은 새 `eh_` 테이블을 만들고 기존 `profiles`에 `description` 컬럼만 추가합니다. 기존 `supabase/` 폴더나 기존 테이블 정의는 덮어쓰지 않습니다.
+
+
+## 최신 버킷리스트 및 커뮤니티 투표 개선
+다음 SQL을 Supabase SQL Editor에서 순서대로 실행합니다.
+1. `FEATURES-MIGRATION.sql` (기본 추가 테이블)
+2. `IMPROVEMENTS-MIGRATION.sql` (공개 버킷리스트, 썸네일, 공개 추천)
+3. `VOTING-MIGRATION.sql` (좋아요/싫어요 투표 테이블)
+4. `BUCKET-ORDER-MIGRATION.sql` (레벨 순서 저장 및 공개 소유자 닉네임 조회)
+
+`app/page.tsx`에는 버킷리스트 미리보기(최대 2개), 소유자 GD 닉네임, 좋아요/싫어요 개수, 드래그 정렬 기능이 반영되어 있습니다. 정렬은 `순서 변경`을 누른 뒤 레벨을 드래그하고 `순서 저장`을 눌러 저장합니다. 알림 팝오버에는 새로고침 버튼을 두지 않고 열 때 자동으로 최신 알림을 조회합니다.
+
+## Guestbook restoration
+
+Run `GUESTBOOK-MIGRATION.sql` once in the Supabase SQL Editor to configure access to the existing `public.profile_guestbook` table. Existing entries are read directly from its `content` column and are not copied or deleted. Each author can keep one entry per profile and edit their own entry; the author or profile owner can delete an entry. The existing `enforce_guestbook_limit` trigger is preserved.

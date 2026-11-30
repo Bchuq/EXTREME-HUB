@@ -30,15 +30,10 @@ function normalizeTag(tag: unknown): string | null {
   const record = asRecord(tag);
   return firstString(record, ["name", "tag", "title"]);
 }
-// Keep the AREDL response in Next.js' data cache for 15 minutes.
-// The list changes infrequently, so avoid requesting the upstream API on every visit.
-export const revalidate = 900;
-
-export async function GET(request: Request) {
+export async function GET() {
   try {
-    const forceRefresh = new URL(request.url).searchParams.get("refresh") === "1";
     const response = await fetch("https://api.aredl.net/v2/api/aredl/levels", {
-      ...(forceRefresh ? { cache: "no-store" as const } : { next: { revalidate: 900 } }),
+      next: { revalidate: 900 },
       headers: { Accept: "application/json" },
     });
     if (!response.ok) return NextResponse.json({ error: `AREDL API 오류 (${response.status})` }, { status: 502 });
@@ -61,11 +56,7 @@ export async function GET(request: Request) {
         video: firstString(record, ["video", "video_url", "youtube_url"]),
       }];
     });
-    return NextResponse.json(normalized, {
-      headers: forceRefresh
-        ? { "Cache-Control": "no-store" }
-        : { "Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600" },
-    });
+    return NextResponse.json(normalized);
   } catch {
     return NextResponse.json({ error: "AREDL 서버에 연결하지 못했습니다." }, { status: 502 });
   }
