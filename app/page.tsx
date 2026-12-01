@@ -11,6 +11,7 @@ import {
 import { SkillRadar } from "@/components/skill-radar";
 import { scoreForAredlPosition } from "@/lib/scoring";
 import { calculateSkillProfile } from "@/lib/skills";
+import { sendNotification } from "@/lib/notifications";
 
 type Tab = "levels" | "leaderboard" | "buckets" | "recommendations" | "profile" | "showcase" | "admin";
 type Level = { id: string; name: string; position: number | null; tags: string[]; publisher?: string | null; video?: string | null; length?: string | null; verifier?: string | null };
@@ -471,23 +472,20 @@ export default function Home() {
 
     const authorName = authorProfile?.gd_nickname || "익명 사용자";
 
-    // 프로필 주인에게 알림 생성
-    const { error: notificationError } = await supabase
-      .from("eh_notifications")
-      .insert({
-        recipient_id: guestbookProfileId,
-        sender_id: userId,
-        type: "guestbook",
-        title: "새 방명록",
-        message: `${authorName}님이 새 방명록을 작성하셨습니다!`,
-        payload: {
-          profile_id: guestbookProfileId,
-          author_id: userId,
-        },
-      });
+    const notificationResult = await sendNotification({
+      recipientId: guestbookProfileId,
+      senderId: userId,
+      type: "guestbook",
+      title: "새 방명록",
+      message: `${authorName}님이 새 방명록을 작성하셨습니다!`,
+      payload: {
+        profile_id: guestbookProfileId,
+        author_id: userId,
+      },
+    });
 
-    if (notificationError) {
-      console.error("방명록 알림 생성 실패:", notificationError);
+    if (!notificationResult.success) {
+      console.error(notificationResult.error);
     }
 
     setGuestbookBusy(false);
