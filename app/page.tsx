@@ -1044,7 +1044,7 @@ if (clearSort === "aredl_position") {
 
                   <strong
                     style={{
-                      color: entry.profile_color || "inherit",
+                      color: entry.profile_color",
                       textAlign: "left",
                     }}
                   >
