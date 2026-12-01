@@ -5,6 +5,7 @@ export type AredlLevel = {
   publisher: string | null;
   verifier: string | null;
   video: string | null;
+  length?: string | null;
   tags: string[];
   raw: unknown;
 };

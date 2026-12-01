@@ -28,7 +28,24 @@ export function LevelExplorer() {
     <label className="search-box"><Search size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="익스트림 데몬 검색..." /></label>
     {loading ? <div className="empty-state">AREDL 레벨을 불러오는 중...</div> : error ? <div className="empty-state error-text">{error}<p>AREDL API 주소와 서버 로그를 확인해 주세요.</p></div> : levels.length === 0 ? <div className="empty-state">검색 결과가 없습니다. 다른 검색어를 입력해 보세요.</div> :
       <div className="level-list">{levels.slice(0, 12).map((level) => <article className="level-row" key={level.id}>
-        <div className="rank-chip">{level.position ?? "—"}</div><div className="level-info"><strong>{level.name}</strong><span>{level.publisher ? `${level.publisher} 제작` : "AREDL 레벨"}{level.tags.length ? ` · ${level.tags.slice(0, 3).join(", ")}` : ""}</span></div>
+        <div className="rank-chip">{level.position ?? "—"}</div><div className="level-info">
+  <strong>
+    <button
+      type="button"
+      className="level-name-click"
+      onClick={() => {
+        // 여기에 레벨 상세정보 표시 기능 연결
+      }}
+    >
+      {level.name}
+    </button>
+  </strong>
+
+  <span>
+    {level.publisher ? `${level.publisher} 제작` : "AREDL 레벨"}
+    {level.tags.length ? ` · ${level.tags.slice(0, 3).join(", ")}` : ""}
+  </span>
+</div>
         <a className="icon-link" href="https://aredl.net/" target="_blank" rel="noreferrer" aria-label={`${level.name} AREDL 페이지 열기`}><ArrowUpRight size={17} /></a>
       </article>)}</div>}
   </section>;

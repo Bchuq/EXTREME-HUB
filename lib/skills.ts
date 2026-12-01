@@ -2,12 +2,35 @@ import type { SkillAxis } from "@/lib/types";
 
 /** Exact, confirmed AREDL tags only. Do not map Duals to the separate 2P tag. */
 export const AREDL_TAG_SKILL_MAP: Partial<Record<string, SkillAxis>> = {
+  // Memory
   "Learny": "Memory",
   "Memory": "Memory",
+
+  // 2P
   "2P": "2P",
+
+  // Flow
   "Flow": "Flow",
-  "ClickSync": "Sync",
+
+  // Sync
+  "Clicksync": "Sync",
+  "Timings": "Sync",
+
+  // Nerve
   "Nerve Control": "Nerve",
+
+  // Physical
+  "High CPS": "Physical",
+  "Fast-Paced": "Physical",
+  "Slow-Paced": "Physical",
+  "Cube": "Physical",
+  "Ship": "Physical",
+  "Wave": "Physical",
+  "Robot": "Physical",
+  "Spider": "Physical",
+  "UFO": "Physical",
+  "New Swing": "Physical",
+  "Old Swing": "Physical",
 };
 
 export const SKILL_AXES: SkillAxis[] = ["Physical", "Memory", "2P", "Flow", "Sync", "Nerve"];

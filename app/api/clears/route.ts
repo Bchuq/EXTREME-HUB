@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "FPS는 1~10000 사이의 정수여야 합니다." }, { status: 400 });
     }
 
-    const points = scoreForAredlPosition(position);
+    const points = scoreForAredlPosition(position, String(device) === "Mobile" ? "Mobile" : "PC");
     const clearValues = {
       level_id: levelId,
       level_name: levelName,

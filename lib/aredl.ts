@@ -52,6 +52,7 @@ function normalizeLevel(value: unknown, index: number): AredlLevel | null {
     publisher: firstString(value, ["publisher", "publisher_name", "creator"]),
     verifier: firstString(value, ["verifier", "verifier_name"]),
     video: firstString(value, ["video", "video_url", "youtube_url"]),
+    length: firstString(value, ["length", "level_length", "length_category"]),
     tags,
     raw: value,
   };

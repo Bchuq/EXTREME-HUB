@@ -54,6 +54,8 @@ export async function GET() {
         tags,
         publisher: firstString(record, ["publisher", "publisher_name", "creator"]),
         video: firstString(record, ["video", "video_url", "youtube_url"]),
+        verifier: firstString(record, ["verifier", "verifier_name"]),
+        length: firstString(record, ["length", "level_length", "length_category"]),
       }];
     });
     return NextResponse.json(normalized);
