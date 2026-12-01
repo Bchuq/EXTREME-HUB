@@ -58,6 +58,21 @@ export async function POST(request: NextRequest) {
       ? await supabase.from("clears").update(clearValues).eq("id", existing.id).eq("user_id", authData.user.id).select().single()
       : await supabase.from("clears").insert({ ...clearValues, user_id: authData.user.id }).select().single();
 
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("gd_nickname")
+      .eq("id", authData.user.id)
+      .maybeSingle();
+
+    if (profileError) throw profileError;
+
+    if (!profile?.gd_nickname?.trim()) {
+      return NextResponse.json(
+        { error: "GD 닉네임을 등록한 후 이용해 주세요." },
+        { status: 403 }
+      );
+    }
+
     if (result.error) throw result.error;
     return NextResponse.json({ clear: result.data, points });
   } catch (error) {
