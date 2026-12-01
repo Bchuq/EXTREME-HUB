@@ -147,3 +147,43 @@
   outline-offset: 3px;
   border-radius: 3px;
 }
+
+.leaderboard-player {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  min-width: 0;
+  text-align: left;
+}
+
+.player-avatar,
+.guestbook-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.guestbook-author {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  text-align: left;
+}
+
+.guestbook-author .text-button {
+  text-align: left;
+  font-weight: 700;
+}
+
+.guestbook-entry-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.guestbook-entry-main > p {
+  text-align: left;
+}

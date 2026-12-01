@@ -29,13 +29,20 @@ type RecommendUser = {
   discord_username: string | null;
   avatar_url: string | null;
 };
-type Leader = { user_id: string; gd_nickname: string | null; avatar_url: string | null; points: number; clear_count: number };
+type Leader = {
+  user_id: string;
+  gd_nickname: string | null;
+  avatar_url: string | null;
+  profile_color: string | null;
+  points: number;
+  clear_count: number;
+};
 type Device = "PC" | "Mobile" | "iPad";
 type ClearSort = "aredl_position" | "name" | "order";
 type PublicRecommendation = { id: string; user_id: string; level_id: string; level_name: string; aredl_position: number | null; tags: string[]; created_at: string; recommender_name: string | null };
 type VoteSummary = { likes: number; dislikes: number; myVote: number | null };
 type VoteRow = { bucket_list_id?: string; recommendation_id?: string; user_id: string; vote: number };
-type GuestbookEntry = { id: string; profile_id: string; author_id: string; content: string; created_at: string; author_name?: string | null; author_avatar?: string | null };
+type GuestbookEntry = { id: string; profile_id: string; author_id: string; content: string; created_at: string; author_name?: string | null; author_avatar?: string | null; author_profile_color: string | null; };
 type AdminUser = { id: string; gd_nickname: string | null; discord_username: string | null; avatar_url: string | null };
 type RecentClear = { id: string; user_id: string; level_name: string; cleared_at: string; player_name?: string; nickname?: string };
 
@@ -944,9 +951,119 @@ if (clearSort === "aredl_position") {
           {loadingLevels ? <div className="empty-panel">AREDL 목록을 불러오는 중...</div> : <><div className="level-list">{visibleLevels.map((level) => <article className="level-row" key={level.id}><span className="rank">#{level.position ?? "—"}</span><div className="level-info"><button className="level-detail-link" onClick={() => setLevelDetail(level)}><strong>{level.name}</strong></button><span className="muted">{level.tags.join(" · ") || "태그 없음"}</span></div><LevelMenu level={level}/></article>)}{filteredLevels.length === 0 && <p className="empty">검색 결과가 없습니다.</p>}</div>{filteredLevels.length > 0 && <div className="pagination-controls"><span>{filteredLevels.length}개 중 {(levelPage - 1) * levelPageSize + 1}–{Math.min(levelPage * levelPageSize, filteredLevels.length)}개</span><div><button className="small-button" onClick={() => setLevelPage((page) => Math.max(1, page - 1))} disabled={levelPage <= 1}><ChevronLeft size={15}/> 이전</button><strong>{levelPage} / {levelTotalPages}</strong><button className="small-button" onClick={() => setLevelPage((page) => Math.min(levelTotalPages, page + 1))} disabled={levelPage >= levelTotalPages}>다음 <ChevronRight size={15}/></button></div></div>}</>}
         </section>}
 
-        {tab === "leaderboard" && <section><div className="page-heading"><div><p className="eyebrow">RANKING</p><h1>유저 리더보드</h1><p className="muted">전체 점수 또는 모바일 기기로 등록한 클리어 기록만 집계합니다.</p></div><button className="small-button" onClick={() => { void loadLeaderboard(mobileLeaderboard); }}><RefreshCw size={14}/> 새로고침</button></div>
-<div className="inline-controls leaderboard-controls"><div className="clear-sort-controls leaderboard-mode"><button className={!mobileLeaderboard ? "active" : ""} onClick={() => { setMobileLeaderboard(false); void loadLeaderboard(false); }}>전체</button><button className={mobileLeaderboard ? "active" : ""} onClick={() => { setMobileLeaderboard(true); void loadLeaderboard(true); }}>모바일</button></div><div className="clear-sort-controls"><button className={leaderboardSort === "points" ? "active" : ""} onClick={() => setLeaderboardSort("points")}>점수순</button><button className={leaderboardSort === "clears" ? "active" : ""} onClick={() => setLeaderboardSort("clears")}>깬 익데 개수순</button></div></div><div className="table"><div className="table-head"><span>순위</span><span>플레이어</span><span>클리어</span><span>점수</span></div>{sortedLeaderboard.map((entry, index) => <button className={`table-row ${entry.user_id === userId ? "my-row rank-change" : ""}`} key={entry.user_id} onClick={() => { setViewedProfileId(entry.user_id); setTab("profile"); }}><span>{index < 3 ? <Crown size={16}/> : index + 1}</span><strong>{entry.gd_nickname ?? "이름 없음"}</strong><span>{entry.clear_count}</span><span>{Number(entry.points).toFixed(2)}</span></button>)}{leaderboard.length === 0 && <p className="empty">아직 클리어 기록이 없습니다.</p>}</div>
-        </section>}
+        {tab === "leaderboard" && (
+        <section>
+          <div className="page-heading">
+            <div>
+              <p className="eyebrow">RANKING</p>
+              <h1>유저 리더보드</h1>
+              <p className="muted">
+                전체 점수 또는 모바일 기기로 등록한 클리어 기록만 집계합니다.
+              </p>
+            </div>
+
+            <button
+              className="small-button"
+              onClick={() => {
+                void loadLeaderboard(mobileLeaderboard);
+              }}
+            >
+              <RefreshCw size={14} /> 새로고침
+            </button>
+          </div>
+
+          <div className="inline-controls leaderboard-controls">
+            <div className="clear-sort-controls leaderboard-mode">
+              <button
+                className={!mobileLeaderboard ? "active" : ""}
+                onClick={() => {
+                  setMobileLeaderboard(false);
+                  void loadLeaderboard(false);
+                }}
+              >
+                전체
+              </button>
+
+              <button
+                className={mobileLeaderboard ? "active" : ""}
+                onClick={() => {
+                  setMobileLeaderboard(true);
+                  void loadLeaderboard(true);
+                }}
+              >
+                모바일
+              </button>
+            </div>
+
+            <div className="clear-sort-controls">
+              <button
+                className={leaderboardSort === "points" ? "active" : ""}
+                onClick={() => setLeaderboardSort("points")}
+              >
+                점수순
+              </button>
+
+              <button
+                className={leaderboardSort === "clears" ? "active" : ""}
+                onClick={() => setLeaderboardSort("clears")}
+              >
+                깬 개수순
+              </button>
+            </div>
+          </div>
+
+          <div className="table">
+            <div className="table-head">
+              <span>순위</span>
+              <span>플레이어</span>
+              <span>클리어</span>
+              <span>점수</span>
+            </div>
+
+            {sortedLeaderboard.map((entry, index) => (
+              <button
+                className={`table-row ${
+                  entry.user_id === userId ? "my-row rank-change" : ""
+                }`}
+                key={entry.user_id}
+                onClick={() => {
+                  setViewedProfileId(entry.user_id);
+                  setTab("profile");
+                }}
+              >
+                <span>
+                  {index < 3 ? <Crown size={16} /> : index + 1}
+                </span>
+
+                <span className="leaderboard-player">
+                  <img
+                    className="player-avatar"
+                    src={entry.avatar_url || "/default-avatar.png"}
+                    alt=""
+                  />
+
+                  <strong
+                    style={{
+                      color: entry.profile_color || "inherit",
+                      textAlign: "left",
+                    }}
+                  >
+                    {entry.gd_nickname || "이름 없음"}
+                  </strong>
+                </span>
+
+                <span>{entry.clear_count}</span>
+
+                <span>{Number(entry.points).toFixed(2)}</span>
+              </button>
+            ))}
+
+            {leaderboard.length === 0 && (
+              <p className="empty">아직 클리어 기록이 없습니다.</p>
+            )}
+          </div>
+        </section>
+      )}
 
         {tab === "buckets" && <section><div className="page-heading"><div><p className="eyebrow">YOUR COLLECTION</p><h1>버킷리스트</h1><p className="muted">한 사람당 최대 3개, 각 목록에 최대 30개 레벨을 담을 수 있습니다.</p></div><div className="heading-actions"><span className="muted-pill">{buckets.length}/3</span><button className="small-button" onClick={() => void loadBuckets()}><RefreshCw size={14}/> 새로고침</button></div></div>
           {userId ? <><div className="panel create-bucket"><h3><Plus size={17}/> 새 버킷리스트</h3><input value={bucketTitle} onChange={(event) => setBucketTitle(event.target.value)} placeholder="버킷리스트 이름" maxLength={40}/><input value={bucketDescription} onChange={(event) => setBucketDescription(event.target.value)} placeholder="간단한 설명 (최대 20자)" maxLength={20}/><input value={bucketThumbnailUrl} onChange={(event) => setBucketThumbnailUrl(event.target.value)} placeholder="썸네일 이미지 URL (선택, HTTPS)"/>{safeImage(bucketThumbnailUrl) && <img className="bucket-preview" src={bucketThumbnailUrl} alt="썸네일 미리보기"/>}<div className="inline-controls"><label><input type="checkbox" checked={bucketPublic} onChange={(event) => setBucketPublic(event.target.checked)}/> 공개</label><button className="primary" onClick={() => void createBucket()} disabled={busy || buckets.length >= 3}>만들기</button></div>{buckets.length >= 3 && <small className="muted">최대 3개를 만들었습니다. 기존 목록을 삭제하면 새로 만들 수 있습니다.</small>}</div>
@@ -1082,8 +1199,46 @@ if (clearSort === "aredl_position") {
               {userId && guestbookProfileId !== userId && (guestbookEntries.some((entry) => entry.author_id === userId)
                 ? <p className="notice-inline">이 프로필에는 이미 방명록을 작성했습니다. 한 프로필에는 한 번만 작성할 수 있습니다.</p>
                 : <div className="guestbook-compose"><textarea value={guestbookDraft} maxLength={300} onChange={(event) => setGuestbookDraft(event.target.value)} placeholder="이 플레이어에게 방명록을 남겨보세요. (최대 300자)"/><div><small>{guestbookDraft.length}/300</small><button className="primary" onClick={() => void submitGuestbookEntry()} disabled={guestbookBusy || !guestbookDraft.trim()}>{guestbookBusy ? "등록 중..." : "등록"}</button></div></div>)}
-              {loadingGuestbook ? <p className="empty">방명록 불러오는 중...</p> : guestbookEntries.map((entry) => <article className="guestbook-entry" key={entry.id}><div className="guestbook-entry-main"><button className="text-button" onClick={() => { setViewedProfileId(entry.author_id); setTab("profile"); }}>{entry.author_name || "알 수 없는 사용자"}</button><small>{new Date(entry.created_at).toLocaleString("ko-KR")}</small><p>{entry.content}</p></div>{userId && (entry.author_id === userId || entry.profile_id === userId) && <button className="icon-button" title="방명록 삭제" onClick={() => void deleteGuestbookEntry(entry)}><Trash2 size={15}/></button>}</article>)}
-              {!loadingGuestbook && guestbookEntries.length === 0 && <p className="empty">아직 방명록이 없습니다.</p>}
+              {loadingGuestbook ? (
+  <p className="empty">방명록 불러오는 중...</p>
+) : guestbookEntries.map((entry) => (
+  <article className="guestbook-entry" key={entry.id}>
+    <div className="guestbook-entry-main">
+      <div className="guestbook-author">
+        <img
+          className="guestbook-avatar"
+          src={entry.author_avatar || "/default-avatar.png"}
+          alt=""
+        />
+
+        <button
+          className="text-button"
+          style={{ color: entry.author_profile_color || "inherit" }}
+          onClick={() => {
+            setViewedProfileId(entry.author_id);
+            setTab("profile");
+          }}
+        >
+          {entry.author_name || "알 수 없는 사용자"}
+        </button>
+
+        <small>{new Date(entry.created_at).toLocaleString("ko-KR")}</small>
+      </div>
+
+      <p>{entry.content}</p>
+    </div>
+
+    {userId && (entry.author_id === userId || entry.profile_id === userId) && (
+      <button
+        className="icon-button"
+        title="방명록 삭제"
+        onClick={() => void deleteGuestbookEntry(entry)}
+      >
+        <Trash2 size={15} />
+      </button>
+    )}
+  </article>
+))}{!loadingGuestbook && guestbookEntries.length === 0 && <p className="empty">아직 방명록이 없습니다.</p>}
             </div>
             <div className="profile-grid"><div className="panel"><div className="section-heading"><div><p className="eyebrow">SKILLSET</p><h2>실력 분석</h2></div></div><div className="skill-filters"><div><strong>길이</strong><div className="skill-filter-tabs">{["all","XXL","XL","Long","Medium","Short"].map((value) => <button key={value} className={skillLength === value ? "active" : ""} onClick={() => setSkillLength(value)}>{value === "all" ? "전체" : value}</button>)}</div></div><div><strong>게임모드</strong><div className="skill-filter-tabs">{[{id:"all",label:"전체"},{id:"cube",label:"큐브"},{id:"ship",label:"비행선"},{id:"wave",label:"웨이브"},{id:"ball",label:"볼"},{id:"ufo",label:"UFO"},{id:"robot",label:"로봇"},{id:"spider",label:"스파이더"},{id:"swing",label:"스윙"}].map((item) => <button key={item.id} className={skillMode === item.id ? "active" : ""} onClick={() => setSkillMode(item.id)}>{item.label}</button>)}</div></div></div><SkillRadar scores={calculateSkillProfile(displayClears.filter((clear) => { const level = levels.find((item) => item.id === clear.level_id); const length = (level?.length ?? level?.tags.find((tag) => /^(XXL|XL|Long|Medium|Short)$/i.test(tag)) ?? "").toLowerCase(); const matchesLength = skillLength === "all" || length === skillLength.toLowerCase(); const tags = (level?.tags ?? clear.tags ?? []).join(" ").toLowerCase(); const modeTerms: Record<string,string[]> = { cube:["cube"], ship:["ship"], wave:["wave"], ball:["ball"], ufo:["ufo"], robot:["robot"], spider:["spider"], swing:["swing"] }; const matchesMode = skillMode === "all" || (modeTerms[skillMode] ?? []).some((term) => tags.includes(term)); return matchesLength && matchesMode; }).map((clear) => levels.find((level) => level.id === clear.level_id)?.tags ?? clear.tags ?? []))}/><p className="muted tiny">클리어한 레벨의 AREDL 태그를 종합합니다. 매핑되지 않은 태그는 계산에서 제외됩니다.</p></div>
               <div className="panel"><div className="section-heading"><h2>즐겨찾기 레벨</h2><Heart size={17}/></div>{displayFavorites.map((favorite) => <button className="compact-row bucket-jump" key={favorite.level_id} onClick={() => { const found = levels.find((item) => item.id === favorite.level_id); if (found) setLevelDetail(found); else setLevelDetail({ id: favorite.level_id, name: favorite.level_name, position: favorite.aredl_position, tags: [] }); }}>#{favorite.aredl_position ?? "—"} {favorite.level_name}</button>)}{displayFavorites.length === 0 && <p className="empty">즐겨찾기한 레벨이 없습니다.</p>}</div></div>
