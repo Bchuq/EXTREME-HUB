@@ -414,36 +414,83 @@ export default function Home() {
 
   const submitGuestbookEntry = async () => {
     const content = guestbookDraft.trim();
+
     if (!userId || !guestbookProfileId || !content) return;
-    if (content.length > 300) { setMessage("방명록은 300자 이내로 작성해 주세요."); return; }
+
+    if (content.length > 300) {
+      setMessage("방명록은 300자 이내로 작성해 주세요.");
+      return;
+    }
+
     setGuestbookBusy(true);
+
     const { data: existingEntry, error: existingError } = await supabase
       .from("profile_guestbook")
       .select("id")
       .eq("profile_id", guestbookProfileId)
       .eq("author_id", userId)
       .maybeSingle();
+
     if (existingError) {
       setGuestbookBusy(false);
       setMessage(`기존 방명록 확인 실패: ${existingError.message}`);
       return;
     }
+
     if (existingEntry) {
       setGuestbookBusy(false);
       setGuestbookDraft("");
       setMessage("이 프로필에는 이미 방명록을 작성했습니다. 한 프로필에는 한 번만 작성할 수 있습니다.");
       return;
     }
+
     const result = await supabase
       .from("profile_guestbook")
-      .insert({ profile_id: guestbookProfileId, author_id: userId, content });
-    setGuestbookBusy(false);
+      .insert({
+        profile_id: guestbookProfileId,
+        author_id: userId,
+        content,
+      });
+
     if (result.error) {
-      setMessage(result.error.code === "23505"
-        ? "이 프로필에는 이미 방명록을 작성했습니다."
-        : `방명록 등록 실패: ${result.error.message}`);
+      setGuestbookBusy(false);
+      setMessage(
+        result.error.code === "23505"
+          ? "이 프로필에는 이미 방명록을 작성했습니다."
+          : `방명록 등록 실패: ${result.error.message}`
+      );
       return;
     }
+
+    // 작성자 닉네임 조회
+    const { data: authorProfile } = await supabase
+      .from("profiles")
+      .select("gd_nickname")
+      .eq("id", userId)
+      .maybeSingle();
+
+    const authorName = authorProfile?.gd_nickname || "익명 사용자";
+
+    // 프로필 주인에게 알림 생성
+    const { error: notificationError } = await supabase
+      .from("eh_notifications")
+      .insert({
+        recipient_id: guestbookProfileId,
+        sender_id: userId,
+        type: "guestbook",
+        title: "새 방명록",
+        message: `${authorName}님이 새 방명록을 작성하셨습니다!`,
+        payload: {
+          profile_id: guestbookProfileId,
+          author_id: userId,
+        },
+      });
+
+    if (notificationError) {
+      console.error("방명록 알림 생성 실패:", notificationError);
+    }
+
+    setGuestbookBusy(false);
     setGuestbookDraft("");
     await loadGuestbook();
   };
