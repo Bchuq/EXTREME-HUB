@@ -308,23 +308,19 @@ export default function Home() {
   cache: "no-store",
 })
   .then(async (response) => {
-    if (!active) return;
+    const payload = await response.json();
 
-    if (response.status === 403 || response.status === 401) {
-      setIsAdmin(false);
-      return;
+    console.log("관리자 bootstrap 응답:", {
+      status: response.status,
+      payload,
+    });
+
+    if (active) {
+      setIsAdmin(response.ok);
     }
-
-    if (!response.ok) {
-      console.error("관리자 권한 확인 실패:", response.status);
-      setIsAdmin(false);
-      return;
-    }
-
-    setIsAdmin(true);
   })
   .catch((error) => {
-    console.error("관리자 권한 확인 오류:", error);
+    console.error("관리자 bootstrap 오류:", error);
     if (active) setIsAdmin(false);
   });
   return () => { active = false; subscription.unsubscribe(); };
