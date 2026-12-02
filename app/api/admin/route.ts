@@ -74,6 +74,56 @@ async function authorize() {
   return { db, user };
 }
 
+export async function GET(request: NextRequest) {
+  const auth = await authorize();
+
+  if ("error" in auth) return auth.error;
+
+  const query = (request.nextUrl.searchParams.get("q") ?? "").trim();
+
+  if (query.length < 2) {
+    return NextResponse.json({ users: [] });
+  }
+
+  const pattern = `%${query}%`;
+
+  const [gd, discord] = await Promise.all([
+    auth.db
+      .from("profiles")
+      .select("id,gd_nickname,discord_username,avatar_url")
+      .ilike("gd_nickname", pattern)
+      .limit(20),
+
+    auth.db
+      .from("profiles")
+      .select("id,gd_nickname,discord_username,avatar_url")
+      .ilike("discord_username", pattern)
+      .limit(20),
+  ]);
+
+  if (gd.error) {
+    return NextResponse.json(
+      { error: gd.error.message },
+      { status: 500 }
+    );
+  }
+
+  if (discord.error) {
+    return NextResponse.json(
+      { error: discord.error.message },
+      { status: 500 }
+    );
+  }
+
+  const users = new Map<string, unknown>();
+
+  for (const row of [...(gd.data ?? []), ...(discord.data ?? [])]) {
+    users.set(row.id, row);
+  }
+
+  return NextResponse.json({ users: [...users.values()] });
+}
+
 export async function POST(request: NextRequest) {
   const auth = await authorize();
   if ("error" in auth) return auth.error;
@@ -121,3 +171,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "관리자 작업에 실패했습니다." }, { status: 500 });
   }
 }
+
+
