@@ -64,6 +64,12 @@ async function authorize() {
     };
   }
 
+  console.log("관리자 DB 키 확인:", {
+    hasUrl: !!url,
+    hasServiceKey: !!serviceKey,
+    keyPrefix: serviceKey?.slice(0, 10),
+  });
+
   const db = createSupabaseClient(url, serviceKey, {
     auth: {
       persistSession: false,
