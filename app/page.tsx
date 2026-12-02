@@ -304,8 +304,30 @@ export default function Home() {
     void loadLeaderboard();
     void loadPublicBuckets();
     void loadPublicRecommendations();
-    void fetch("/api/admin?q=__bootstrap__", { cache: "no-store" }).then((response) => { if (active) setIsAdmin(response.status !== 403 && response.ok); }).catch(() => { if (active) setIsAdmin(false); });
-    return () => { active = false; subscription.unsubscribe(); };
+    void fetch("/api/admin?q=__bootstrap__", {
+  cache: "no-store",
+})
+  .then(async (response) => {
+    if (!active) return;
+
+    if (response.status === 403 || response.status === 401) {
+      setIsAdmin(false);
+      return;
+    }
+
+    if (!response.ok) {
+      console.error("관리자 권한 확인 실패:", response.status);
+      setIsAdmin(false);
+      return;
+    }
+
+    setIsAdmin(true);
+  })
+  .catch((error) => {
+    console.error("관리자 권한 확인 오류:", error);
+    if (active) setIsAdmin(false);
+  });
+  return () => { active = false; subscription.unsubscribe(); };
   }, [loadProfile, loadLevels, loadLeaderboard, loadPublicBuckets, loadPublicRecommendations]);
 
   useEffect(() => {

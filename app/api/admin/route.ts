@@ -9,6 +9,13 @@ function adminIds() {
 async function authorize() {
   const sessionClient = await createClient();
   const { data, error } = await sessionClient.auth.getUser();
+  console.log("관리자 인증 확인:", {
+    userId: data.user?.id,
+    adminIds: adminIds(),
+    isAdmin: data.user
+      ? adminIds().includes(data.user.id)
+      : false,
+  });
   if (error || !data.user || !adminIds().includes(data.user.id)) return { error: NextResponse.json({ error: "관리자 권한이 필요합니다." }, { status: 403 }) };
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
