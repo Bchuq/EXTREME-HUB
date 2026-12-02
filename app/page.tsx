@@ -304,8 +304,15 @@ export default function Home() {
     void loadLeaderboard();
     void loadPublicBuckets();
     void loadPublicRecommendations();
-    void fetch("/api/admin?q=__bootstrap__", {
+    void fetch("/api/admin", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+  },
   cache: "no-store",
+  body: JSON.stringify({
+    action: "check_admin",
+  }),
 })
   .then(async (response) => {
     const payload = await response.json();
@@ -316,7 +323,7 @@ export default function Home() {
     });
 
     if (active) {
-      setIsAdmin(response.ok);
+      setIsAdmin(response.ok && payload.isAdmin === true);
     }
   })
   .catch((error) => {
