@@ -272,10 +272,21 @@ export default function Home() {
 
   const loadLeaderboard = useCallback(async (mobile = false): Promise<Leader[]> => {
     const view = mobile ? "leaderboard_mobile_view" : "leaderboard_view";
-    const { data, error } = await supabase.from(view).select("user_id,gd_nickname,avatar_url,points,clear_count").order("points", { ascending: false }).limit(100);
-    if (error) { setMessage(`리더보드 조회 실패: ${error.message}`); return []; }
+
+    const { data, error } = await supabase
+      .from(view)
+      .select("user_id,gd_nickname,avatar_url,profile_color,points,clear_count")
+      .order("points", { ascending: false })
+      .limit(100);
+
+    if (error) {
+      setMessage(`리더보드 조회 실패: ${error.message}`);
+      return [];
+    }
+
     const entries = (data ?? []) as Leader[];
     setLeaderboard(entries);
+
     return entries;
   }, []);
 
@@ -1043,13 +1054,13 @@ if (clearSort === "aredl_position") {
                   />
 
                   <strong
-                    style={{
-                      color: entry.profile_color",
-                      textAlign: "left",
-                    }}
-                  >
-                    {entry.gd_nickname || "이름 없음"}
-                  </strong>
+  style={{
+    color: entry.profile_color || "#ff0000",
+    textAlign: "left",
+  }}
+>
+  {entry.gd_nickname || "이름 없음"}
+</strong>
                 </span>
 
                 <span>{entry.clear_count}</span>
