@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { SkillRadar } from "@/components/skill-radar";
 import { scoreForAredlPosition } from "@/lib/scoring";
-import { calculateSkillProfile } from "@/lib/skills";
+import { calculateSkillProfile, calculateGameModeSkillProfile, GAME_MODE_LABELS } from "@/lib/skills";
 import { sendNotification } from "@/lib/notifications";
 
 type Tab = "levels" | "leaderboard" | "buckets" | "recommendations" | "profile" | "showcase" | "admin";
@@ -124,7 +124,7 @@ export default function Home() {
   const [profileColor, setProfileColor] = useState("#8b7cff");
   const [levelDetail, setLevelDetail] = useState<Level | null>(null);
   const [skillLength, setSkillLength] = useState("all");
-  const [skillMode, setSkillMode] = useState("all");
+  const [skillView, setSkillView] = useState<"tags" | "modes">("tags");
   const [mobileLeaderboard, setMobileLeaderboard] = useState(false);
   const [recentClears, setRecentClears] = useState<RecentClear[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -136,6 +136,7 @@ export default function Home() {
   const [adminMessageBody, setAdminMessageBody] = useState("");
   const [adminBusy, setAdminBusy] = useState(false);
   const [loadingGuestbook, setLoadingGuestbook] = useState(false);
+  const [guestbookExpanded, setGuestbookExpanded] = useState(true);
   const [loadingRecommendations, setLoadingRecommendations] = useState(false);
   const [recommendLevel, setRecommendLevel] = useState<Level | null>(null);
 
@@ -1231,7 +1232,8 @@ if (clearSort === "aredl_position") {
               {viewingOwnProfile && <div className="profile-edit"><label>GD 닉네임<input value={profile?.gd_nickname ?? ""} maxLength={32} onChange={(event) => setProfile((prev) => prev ? { ...prev, gd_nickname: event.target.value } : prev)}/></label><label>프로필 색상<input type="color" value={profileColor} onChange={(event) => setProfileColor(event.target.value)}/></label><label>프로필 소개 (최대 20자)<input value={profileDescription} maxLength={20} onChange={(event) => setProfileDescription(event.target.value)}/></label><label>프로필 이미지 URL (HTTPS)<input value={avatarUrl} onChange={(event) => setAvatarUrl(event.target.value)} placeholder="https://example.com/avatar.png"/></label><button className="primary" onClick={() => void saveProfile()} disabled={busy}>프로필 저장</button></div>}
 <div className="stats-grid"><div><span>순위</span><strong>{displayRank > 0 ? `#${displayRank}` : "—"}</strong></div><div><span>점수</span><strong>{displayPoints.toFixed(2)}</strong></div><div><span>클리어</span><strong>{displayClears.length}</strong></div><div><span>하디스트</span><strong>{displayHardest ? `#${displayHardest.aredl_position}` : "—"}</strong><small>{displayHardest?.level_name ?? "기록 없음"}</small></div></div>
             </div>
-            <div className="panel guestbook-panel"><div className="section-heading"><div><p className="eyebrow">PLAYER GUESTBOOK</p><h2>방명록 <span className="guestbook-count">{guestbookEntries.length}</span></h2></div><button className="small-button" onClick={() => void loadGuestbook()}>새로고침</button></div>
+            <div className="panel guestbook-panel"><div className="section-heading"><div><p className="eyebrow">PLAYER GUESTBOOK</p><h2>방명록 <span className="guestbook-count">{guestbookEntries.length}</span></h2></div><div className="heading-actions"><button className="small-button" onClick={() => void loadGuestbook()}>새로고침</button><button className="small-button" aria-expanded={guestbookExpanded} onClick={() => setGuestbookExpanded((value) => !value)}>{guestbookExpanded ? "접기" : "펼치기"} <ChevronDown size={14} style={{ transform: guestbookExpanded ? "rotate(180deg)" : "none" }}/></button></div></div>
+              {guestbookExpanded && <>
               {userId && guestbookProfileId !== userId && (guestbookEntries.some((entry) => entry.author_id === userId)
                 ? <p className="notice-inline">이 프로필에는 이미 방명록을 작성했습니다. 한 프로필에는 한 번만 작성할 수 있습니다.</p>
                 : <div className="guestbook-compose"><textarea value={guestbookDraft} maxLength={300} onChange={(event) => setGuestbookDraft(event.target.value)} placeholder="이 플레이어에게 방명록을 남겨보세요. (최대 300자)"/><div><small>{guestbookDraft.length}/300</small><button className="primary" onClick={() => void submitGuestbookEntry()} disabled={guestbookBusy || !guestbookDraft.trim()}>{guestbookBusy ? "등록 중..." : "등록"}</button></div></div>)}
@@ -1275,8 +1277,42 @@ if (clearSort === "aredl_position") {
     )}
   </article>
 ))}{!loadingGuestbook && guestbookEntries.length === 0 && <p className="empty">아직 방명록이 없습니다.</p>}
+              </>}
             </div>
-            <div className="profile-grid"><div className="panel"><div className="section-heading"><div><p className="eyebrow">SKILLSET</p><h2>실력 분석</h2></div></div><div className="skill-filters"><div><strong>길이</strong><div className="skill-filter-tabs">{["all","XXL","XL","Long","Medium","Short"].map((value) => <button key={value} className={skillLength === value ? "active" : ""} onClick={() => setSkillLength(value)}>{value === "all" ? "전체" : value}</button>)}</div></div><div><strong>게임모드</strong><div className="skill-filter-tabs">{[{id:"all",label:"전체"},{id:"cube",label:"큐브"},{id:"ship",label:"비행선"},{id:"wave",label:"웨이브"},{id:"ball",label:"볼"},{id:"ufo",label:"UFO"},{id:"robot",label:"로봇"},{id:"spider",label:"스파이더"},{id:"swing",label:"스윙"}].map((item) => <button key={item.id} className={skillMode === item.id ? "active" : ""} onClick={() => setSkillMode(item.id)}>{item.label}</button>)}</div></div></div><SkillRadar scores={calculateSkillProfile(displayClears.filter((clear) => { const level = levels.find((item) => item.id === clear.level_id); const length = (level?.length ?? level?.tags.find((tag) => /^(XXL|XL|Long|Medium|Short)$/i.test(tag)) ?? "").toLowerCase(); const matchesLength = skillLength === "all" || length === skillLength.toLowerCase(); const tags = (level?.tags ?? clear.tags ?? []).join(" ").toLowerCase(); const modeTerms: Record<string,string[]> = { cube:["cube"], ship:["ship"], wave:["wave"], ball:["ball"], ufo:["ufo"], robot:["robot"], spider:["spider"], swing:["swing"] }; const matchesMode = skillMode === "all" || (modeTerms[skillMode] ?? []).some((term) => tags.includes(term)); return matchesLength && matchesMode; }).map((clear) => levels.find((level) => level.id === clear.level_id)?.tags ?? clear.tags ?? []))}/><p className="muted tiny">클리어한 레벨의 AREDL 태그를 종합합니다. 매핑되지 않은 태그는 계산에서 제외됩니다.</p></div>
+            <div className="profile-grid"><div className="panel"><div className="section-heading"><div><p className="eyebrow">SKILLSET</p><h2>실력 분석</h2></div></div><div className="skill-filters">
+  <div>
+    <strong>스킬셋 종류</strong>
+    <div className="skill-filter-tabs">
+      <button className={skillView === "tags" ? "active" : ""} onClick={() => setSkillView("tags")}>맵태그별</button>
+      <button className={skillView === "modes" ? "active" : ""} onClick={() => setSkillView("modes")}>모드별</button>
+    </div>
+  </div>
+  <div>
+    <strong>레벨 길이</strong>
+    <div className="skill-filter-tabs">
+      {["all","XXL","XL","Long","Medium","Short"].map((value) => (
+        <button key={value} className={skillLength === value ? "active" : ""} onClick={() => setSkillLength(value)}>
+          {value === "all" ? "전체" : value}
+        </button>
+      ))}
+    </div>
+  </div>
+</div>
+{(() => {
+  const skillTagSets = displayClears.filter((clear) => {
+    const level = levels.find((item) => item.id === clear.level_id);
+    const length = (level?.length ?? level?.tags.find((tag) => /^(XXL|XL|Long|Medium|Short)$/i.test(tag)) ?? "").toLowerCase();
+    return skillLength === "all" || length === skillLength.toLowerCase();
+  }).map((clear) => levels.find((level) => level.id === clear.level_id)?.tags ?? clear.tags ?? []);
+  return skillView === "tags"
+    ? <SkillRadar scores={calculateSkillProfile(skillTagSets)} />
+    : <SkillRadar scores={calculateGameModeSkillProfile(skillTagSets)} labels={GAME_MODE_LABELS} />;
+})()}
+<p className="muted tiny">
+  {skillView === "tags"
+    ? "맵에 부여된 AREDL 태그를 기준으로 피지컬·암기·플로우·싱크 등의 능력을 분석합니다."
+    : "클리어한 레벨의 태그에서 큐브·비행선·볼·UFO·웨이브·로봇·스파이더·스윙 모드 비중을 분석합니다. 게임모드는 8개 축으로 표시됩니다."}
+</p></div>
               <div className="panel"><div className="section-heading"><h2>즐겨찾기 레벨</h2><Heart size={17}/></div>{displayFavorites.map((favorite) => <button className="compact-row bucket-jump" key={favorite.level_id} onClick={() => { const found = levels.find((item) => item.id === favorite.level_id); if (found) setLevelDetail(found); else setLevelDetail({ id: favorite.level_id, name: favorite.level_name, position: favorite.aredl_position, tags: [] }); }}>#{favorite.aredl_position ?? "—"} {favorite.level_name}</button>)}{displayFavorites.length === 0 && <p className="empty">즐겨찾기한 레벨이 없습니다.</p>}</div></div>
             <div className="panel"><div className="section-heading"><h2>내 버킷리스트</h2><ListChecks size={17}/></div>{displayBuckets.map((bucket) => <button className="compact-row bucket-jump" key={bucket.id} onClick={() => { setTab("buckets"); setActiveBucket(bucket.id); void loadBucketItems(bucket.id); }}>{bucket.title} <span>{bucket.is_public ? "공개" : "비공개"}</span></button>)}{displayBuckets.length === 0 && <p className="empty">공개된 버킷리스트가 없습니다.</p>}</div>
             <div className="panel"><div className="section-heading"><div><h2>클리어 기록</h2><span className="muted tiny">{displayClears.length}개</span></div><div className="clear-sort-controls" role="group" aria-label="클리어 기록 정렬"><button type="button" className={clearSort === "aredl_position" ? "active" : ""} onClick={() => setClearSort("aredl_position")}>순위순</button><button type="button" className={clearSort === "name" ? "active" : ""} onClick={() => setClearSort("name")}>이름순</button><button type="button" className={clearSort === "order" ? "active" : ""} onClick={() => setClearSort("order")}>깬 순서순</button></div></div><input className="search" value={clearSearch} onChange={(event) => setClearSearch(event.target.value)} placeholder="클리어 레벨 이름 또는 순위 검색..."/>{sortedDisplayClears.map((clear) => <div className="clear-row" key={clear.id}><div><button className="level-detail-link" onClick={() => setLevelDetail({ id: clear.level_id, name: clear.level_name, position: clear.aredl_position, tags: clear.tags ?? [] })}>#{clear.aredl_position} {clear.level_name}</button><small>{clear.device} · {clear.cbf ? "CBF" : `${clear.fps ?? "?"} FPS`} · {new Date(clear.cleared_at).toLocaleDateString("ko-KR")}</small></div><span>{Number(clear.points).toFixed(2)} P</span>{viewingOwnProfile && <div className="clear-row-actions"><button className="small-button" onClick={() => { const url = window.prompt("클리어 영상 URL", clear.video_url ?? ""); if (url === null) return; void supabase.from("clears").update({ video_url: url.trim() || null }).eq("id", clear.id).then(({ error }) => setMessage(error ? error.message : "영상 URL을 저장했습니다.")); }}>영상 추가</button><button className="icon-button danger-button" title="클리어 기록 삭제" aria-label={`${clear.level_name} 기록 삭제`} onClick={() => void deleteClear(clear)}><Trash2 size={15}/></button></div>}</div>)}</div>

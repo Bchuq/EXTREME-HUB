@@ -169,7 +169,19 @@ export async function POST(request: NextRequest) {
       const message = String(body.message ?? "").trim().slice(0, 1000);
       if (!recipientId || !message) return NextResponse.json({ error: "대상 유저와 메시지를 입력해 주세요." }, { status: 400 });
       const { error } = await auth.db.from("eh_notifications").insert({ recipient_id: recipientId, sender_id: auth.user.id, type: "admin_message", title, message, payload: { from_admin: true } });
-      if (error) throw error;
+      if (error) {
+        console.error("관리자 메시지 저장 실패:", {
+          message: error.message,
+          code: error.code,
+          details: error.details,
+          hint: error.hint,
+        });
+
+        return NextResponse.json(
+          { error: error.message, code: error.code },
+          { status: 500 }
+        );
+      }
       return NextResponse.json({ ok: true });
     }
     return NextResponse.json({ error: "지원하지 않는 관리자 작업입니다." }, { status: 400 });
