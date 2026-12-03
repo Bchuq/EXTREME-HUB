@@ -213,3 +213,51 @@
 @keyframes level-spin{to{transform:rotate(360deg)}}
 .level-detail-loading .spin{animation:level-spin 1s linear infinite}
 @media(max-width:560px){.level-detail-modal{padding:18px;gap:15px}.level-detail-grid{grid-template-columns:1fr 1fr;gap:7px}.level-detail-field{padding:10px}.level-detail-field strong{font-size:11px}.level-detail-actions{grid-template-columns:1fr}.level-detail-actions button{width:100%}}
+
+
+/* Refined level detail, comments and modal interactions */
+.refresh-button{border-radius:12px;min-height:38px;padding:0 14px;background:var(--panel2);border:1px solid var(--line);transition:transform .18s,border-color .18s,background .18s}
+.refresh-button:hover:not(:disabled){transform:translateY(-1px);border-color:var(--accent);background:#8b7cff16}
+.refresh-button:disabled{opacity:.55}
+.loading-state{display:flex;align-items:center;justify-content:center;gap:12px;min-height:110px}
+.spin{animation:level-spin 1s linear infinite}
+.guestbook-toggle{border-radius:10px;background:var(--panel2);border:1px solid var(--line);font-weight:700;transition:all .18s}
+.guestbook-toggle:hover{border-color:var(--accent);background:#8b7cff16}
+.level-detail-redesign{width:min(760px,calc(100vw - 28px));max-height:min(92vh,980px);overflow:auto}
+.creator-summary{display:grid;gap:7px;padding:14px 16px;border:1px solid var(--line);border-radius:13px;background:var(--panel2)}
+.creator-summary>small{font-size:10px;letter-spacing:1.2px;color:var(--muted);font-weight:800}
+.creator-expand{display:flex;align-items:center;justify-content:space-between;gap:12px;border:0;background:none;color:var(--text);font-weight:750;text-align:left;padding:0;cursor:pointer}
+.creator-list{display:flex;flex-wrap:wrap;gap:7px;padding-top:8px}
+.creator-list span{padding:6px 10px;border-radius:999px;background:#8b7cff18;border:1px solid #8b7cff44;font-size:12px}
+.showcase-feature{display:grid;gap:2px}
+.showcase-feature iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:13px;background:#000}
+.level-detail-information{display:grid;gap:10px}
+.level-comments{display:grid;gap:12px;padding-top:4px}
+.level-detail-section-title span{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;margin-left:5px;border-radius:20px;background:var(--panel2);font-size:10px}
+.comment-composer{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.comment-composer textarea{width:100%;min-height:76px;resize:vertical;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text);padding:10px;font:inherit;font-size:12px}
+.comment-composer>div{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.comment-composer small{margin-right:auto;color:var(--muted);font-size:10px}
+.comment-list{display:grid;gap:9px}
+.comment-item{padding:13px;border:1px solid var(--line);border-radius:11px;background:var(--panel2)}
+.comment-meta{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.comment-meta strong{font-size:12px}
+.comment-meta time{font-size:10px;color:var(--muted)}
+.comment-item>p{margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.6}
+.comment-actions{display:flex;align-items:center;gap:12px}
+.comment-actions button{display:inline-flex;align-items:center;gap:5px;border:0;background:none;color:var(--muted);font-size:11px;cursor:pointer;padding:3px}
+.comment-actions button.liked{color:#ff6688}
+.bucket-detail{position:fixed!important;z-index:120;left:50%;top:50%;transform:translate(-50%,-50%);width:min(720px,calc(100vw - 28px));max-height:88vh;overflow:auto;box-shadow:0 24px 90px #0009;border:1px solid var(--line)}
+.bucket-detail::before{content:"";position:fixed;z-index:-1;inset:-100vh -100vw;background:#0009;backdrop-filter:blur(5px)}
+.bucket-modal-head-actions{display:flex;align-items:center;gap:10px}
+.bucket-modal-head-actions>span{color:var(--muted);font-size:12px}
+@media(max-width:560px){
+ .level-detail-redesign{width:calc(100vw - 18px);max-height:94vh;padding:15px}
+ .level-detail-redesign .level-detail-grid{grid-template-columns:1fr 1fr}
+ .comment-meta{align-items:flex-start;flex-direction:column;gap:3px}
+ .bucket-detail{max-height:92vh;padding:15px}
+}
+
+.loading-inline{display:flex;align-items:center;gap:9px}
+.loading-inline::before{content:"";width:14px;height:14px;flex:0 0 14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:level-spin .8s linear infinite}
+.celebration-skip{margin-top:12px;display:inline-flex;align-items:center;gap:6px}
