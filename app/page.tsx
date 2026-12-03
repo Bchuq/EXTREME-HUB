@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
 import { createBrowserClient } from "@supabase/ssr";
 import type { User } from "@supabase/supabase-js";
 import {
-  Bell, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound,
+  Bell, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight,
   Crown, Flame, Heart, ListChecks, LogIn, LogOut, Menu, Plus, Search, Send,
   RefreshCw, Sparkles, Star, ThumbsDown, ThumbsUp, Trash2, Trophy, UserRound, X
 } from "lucide-react";
@@ -232,21 +233,34 @@ export default function Home() {
       const response = await fetch("/api/levels", { cache: "no-store" });
       const payload: unknown = await response.json();
       if (!response.ok) throw new Error("AREDL 레벨을 불러오지 못했습니다.");
+
       const rows = Array.isArray(payload) ? payload : [];
+
       setLevels(rows.map((row) => {
         const item = row as Record<string, unknown>;
+
         return {
-          id: String(item.id ?? ""), name: String(item.name ?? "Unknown"),
+          id: String(item.id ?? ""),
+          name: String(item.name ?? "Unknown"),
           position: typeof item.position === "number" ? item.position : null,
-          tags: Array.isArray(item.tags) ? item.tags.filter((tag): tag is string => typeof tag === "string") : [],
+          tags: Array.isArray(item.tags)
+            ? item.tags.filter((tag): tag is string => typeof tag === "string")
+            : [],
           publisher: typeof item.publisher === "string" ? item.publisher : null,
           video: typeof item.video === "string" ? item.video : null,
           length: typeof item.length === "string" ? item.length : null,
           verifier: typeof item.verifier === "string" ? item.verifier : null,
+          gameLevelId:
+            typeof item.gameLevelId === "string"
+              ? item.gameLevelId
+              : null,
         };
       }).filter((level) => level.id && level.name));
-    } catch (error) { setMessage(error instanceof Error ? error.message : "레벨 로딩 실패"); }
-    finally { setLoadingLevels(false); }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "레벨 로딩 실패");
+    } finally {
+      setLoadingLevels(false);
+    }
   }, []);
 
   const loadClears = useCallback(async () => {
@@ -1031,44 +1045,117 @@ if (clearSort === "aredl_position") {
   }, [user?.id]);
 
   async function submitLevelComment() {
-    if (!userId || !levelDetail || !commentDraft.trim() || commentBusy) return;
+    if (
+      !userId ||
+      !levelDetail ||
+      !levelDetail.gameLevelId ||
+      !commentDraft.trim() ||
+      commentBusy
+    ) return;
+
+    const commentLevelId = levelDetail.gameLevelId;
+
+    const existingComment = levelComments.find(
+      (comment) =>
+        comment.user_id === userId &&
+        comment.level_id === commentLevelId
+    );
+
+    if (!editingCommentId && existingComment) {
+      setMessage("이미 이 레벨에 댓글을 작성했습니다. 기존 댓글을 수정해 주세요.");
+      return;
+    }
+
     setCommentBusy(true);
+
     try {
       if (editingCommentId) {
-        const { error } = await supabase.from("level_comments").update({ content: commentDraft.trim(), updated_at: new Date().toISOString() }).eq("id", editingCommentId).eq("user_id", userId);
+        const { error } = await supabase
+          .from("level_comments")
+          .update({
+            content: commentDraft.trim(),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", editingCommentId)
+          .eq("user_id", userId);
+
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("level_comments").insert({ level_id: levelDetail.id, user_id: userId, content: commentDraft.trim() });
+        const { error } = await supabase
+          .from("level_comments")
+          .insert({
+            level_id: commentLevelId,
+            user_id: userId,
+            content: commentDraft.trim(),
+          });
+
         if (error) throw error;
       }
-      setCommentDraft(""); setEditingCommentId(null);
-      await loadLevelComments(levelDetail.id);
+
+      setCommentDraft("");
+      setEditingCommentId(null);
+      await loadLevelComments(commentLevelId);
     } catch (error) {
       setMessage(`댓글 저장 실패: ${error instanceof Error ? error.message : "알 수 없는 오류"}`);
-    } finally { setCommentBusy(false); }
+    } finally {
+      setCommentBusy(false);
+    }
   }
 
   async function toggleCommentLike(commentId: string) {
-    if (!userId) { setMessage("좋아요를 누르려면 로그인해 주세요."); return; }
+    if (!userId) {
+      setMessage("좋아요를 누르려면 로그인해 주세요.");
+      return;
+    }
+
     const liked = commentLikes[commentId]?.liked ?? false;
+
     const result = liked
-      ? await supabase.from("level_comment_likes").delete().eq("comment_id", commentId).eq("user_id", userId)
-      : await supabase.from("level_comment_likes").insert({ comment_id: commentId, user_id: userId });
-    if (result.error) { setMessage(`좋아요 처리 실패: ${result.error.message}`); return; }
-    if (levelDetail) await loadLevelComments(levelDetail.id);
+      ? await supabase
+          .from("level_comment_likes")
+          .delete()
+          .eq("comment_id", commentId)
+          .eq("user_id", userId)
+      : await supabase
+          .from("level_comment_likes")
+          .insert({ comment_id: commentId, user_id: userId });
+
+    if (result.error) {
+      setMessage(`좋아요 처리 실패: ${result.error.message}`);
+      return;
+    }
+
+    if (levelDetail?.gameLevelId) {
+      await loadLevelComments(levelDetail.gameLevelId);
+    }
   }
 
   async function deleteLevelComment(commentId: string) {
-    if (!userId || !levelDetail) return;
-    const { error } = await supabase.from("level_comments").delete().eq("id", commentId).eq("user_id", userId);
-    if (error) { setMessage(`댓글 삭제 실패: ${error.message}`); return; }
-    await loadLevelComments(levelDetail.id);
+    if (!userId || !levelDetail?.gameLevelId) return;
+
+    const { error } = await supabase
+      .from("level_comments")
+      .delete()
+      .eq("id", commentId)
+      .eq("user_id", userId);
+
+    if (error) {
+      setMessage(`댓글 삭제 실패: ${error.message}`);
+      return;
+    }
+
+    await loadLevelComments(levelDetail.gameLevelId);
   }
 
   async function openLevelDetail(level: Level) {
     setLevelDetail(level);
     setLevelDetailLoading(true);
     setLevelDetailError("");
+
+    setLevelComments([]);
+    setCommentLikes({});
+    setCommentDraft("");
+    setEditingCommentId(null);
     try {
       const response = await fetch(`/api/levels/${encodeURIComponent(level.id)}`, { cache: "no-store" });
       const payload = await response.json();
@@ -1102,6 +1189,13 @@ if (clearSort === "aredl_position") {
       };
       setLevelCreatorNames(creatorNames);
       setLevelDetail(updated);
+      if (updated.gameLevelId) {
+        await loadLevelComments(updated.gameLevelId);
+      } else {
+        setLevelComments([]);
+        setCommentLikes({});
+        setCommentsLoading(false);
+      }
     } catch (error) {
       setLevelDetailError(error instanceof Error ? error.message : "레벨 상세정보를 불러오지 못했습니다.");
     } finally {
@@ -1503,7 +1597,80 @@ if (clearSort === "aredl_position") {
           <div className="level-detail-field"><small>LENGTH</small><strong>{levelDetail.length || "정보 없음"}</strong></div>
         </div><div className="level-detail-tags"><div className="level-detail-section-title">MAP TAGS</div><div className="tag-row">{levelDetail.tags.length ? levelDetail.tags.map((tag) => <span className="tag" key={tag}>{tag}</span>) : <span className="muted">등록된 태그가 없습니다.</span>}</div></div></section>
         <section className="level-comments"><div className="level-detail-section-title">COMMENTS <span>{levelComments.length}</span></div>
-          <div className="comment-composer">{userId ? <><textarea value={commentDraft} maxLength={1000} onChange={(event) => setCommentDraft(event.target.value)} placeholder="이 레벨에 대한 의견을 남겨보세요. (최대 1000자)"/><div><small>{commentDraft.length}/1000</small><button className="primary small-button" disabled={!commentDraft.trim() || commentBusy} onClick={() => void submitLevelComment()}>{commentBusy ? <RefreshCw size={14} className="spin"/> : <Send size={14}/>} {editingCommentId ? "수정 완료" : "댓글 작성"}</button>{editingCommentId && <button className="small-button" onClick={() => { setEditingCommentId(null); setCommentDraft(""); }}>취소</button>}</div></> : <p className="muted">댓글을 작성하려면 로그인해 주세요.</p>}</div>
+          <div className="comment-composer">
+  {userId ? (() => {
+    const commentLevelId = levelDetail.gameLevelId;
+
+    const myComment = levelComments.find(
+      (comment) =>
+        comment.user_id === userId &&
+        comment.level_id === commentLevelId
+    );
+
+    const isLocked = !!myComment && !editingCommentId;
+
+    return (
+      <>
+        <textarea
+          value={commentDraft}
+          maxLength={1000}
+          disabled={commentsLoading || isLocked || commentBusy}
+          onChange={(event) => setCommentDraft(event.target.value)}
+          placeholder={
+            isLocked
+              ? "이미 댓글을 작성했습니다. 기존 댓글을 수정할 수 있습니다."
+              : "이 레벨에 대한 의견을 남겨보세요. (최대 1000자)"
+          }
+        />
+
+        <div>
+          <small>{commentDraft.length}/1000</small>
+
+          {!isLocked && (
+            <button
+              className="primary small-button"
+              disabled={
+                !commentDraft.trim() ||
+                commentBusy ||
+                commentsLoading ||
+                !commentLevelId
+              }
+              onClick={() => void submitLevelComment()}
+            >
+              {commentBusy ? (
+                <RefreshCw size={14} className="spin" />
+              ) : (
+                <Send size={14} />
+              )}
+              {editingCommentId ? "수정 완료" : "댓글 작성"}
+            </button>
+          )}
+
+          {editingCommentId && (
+            <button
+              className="small-button"
+              disabled={commentBusy}
+              onClick={() => {
+                setEditingCommentId(null);
+                setCommentDraft("");
+              }}
+            >
+              취소
+            </button>
+          )}
+        </div>
+
+        {isLocked && (
+          <small className="muted">
+            댓글은 레벨당 한 번만 작성할 수 있습니다. 수정 버튼으로 내용을 변경하세요.
+          </small>
+        )}
+      </>
+    );
+  })() : (
+    <p className="muted">댓글을 작성하려면 로그인해 주세요.</p>
+  )}
+</div>
           {commentsLoading ? <div className="level-detail-loading"><RefreshCw size={17} className="spin"/> 댓글을 불러오는 중...</div> : levelComments.length ? <div className="comment-list">{levelComments.map((comment) => <article className="comment-item" key={comment.id}><div className="comment-meta"><strong>{comment.user_id === userId ? (profile?.gd_nickname || "나") : (commentAuthors[comment.user_id] || `유저 ${comment.user_id.slice(0, 8)}`)}</strong><time>{new Date(comment.created_at).toLocaleString("ko-KR")}</time></div><p>{comment.content}</p><div className="comment-actions"><button className={commentLikes[comment.id]?.liked ? "liked" : ""} onClick={() => void toggleCommentLike(comment.id)}><Heart size={14} fill={commentLikes[comment.id]?.liked ? "currentColor" : "none"}/> {commentLikes[comment.id]?.count ?? 0}</button>{comment.user_id === userId && <><button onClick={() => { setEditingCommentId(comment.id); setCommentDraft(comment.content); }}>수정</button><button onClick={() => void deleteLevelComment(comment.id)}>삭제</button></>}</div></article>)}</div> : <p className="empty">아직 댓글이 없습니다. 첫 댓글을 남겨보세요.</p>}
         </section>
       </>}
@@ -1513,7 +1680,7 @@ if (clearSort === "aredl_position") {
     {selectedLevel && <div className="modal-backdrop" role="presentation" onClick={() => setSelectedLevel(null)}><div className="modal" role="dialog" aria-modal="true" aria-label="클리어 등록" onClick={(event) => event.stopPropagation()}><div className="section-heading"><div><p className="eyebrow">CLEAR SUBMISSION</p><h2>#{selectedLevel.position} {selectedLevel.name}</h2></div><button className="icon-button" onClick={() => setSelectedLevel(null)}><X size={18}/></button></div><label>플레이 기기<select value={clearDevice} onChange={(event) => setClearDevice(event.target.value as Device)}><option value="PC">PC</option><option value="Mobile">모바일</option><option value="iPad">iPad</option></select></label><label className="check-line"><input type="checkbox" checked={cbf} onChange={(event) => setCbf(event.target.checked)}/> CBF 사용</label>{!cbf && <label>FPS<input type="number" min="1" max="10000" value={fps} onChange={(event) => setFps(event.target.value)}/></label>}<p className="muted">예상 획득 점수: <strong>{scoreForAredlPosition(selectedLevel.position ?? 0, clearDevice === "Mobile" ? "Mobile" : "PC").toFixed(2)} P</strong></p><button className="primary full-button" disabled={busy} onClick={() => void registerClear(selectedLevel)}><Check size={17}/> 클리어 완료</button></div></div>}
 
 
-    {celebration && <div className="celebration" role="status"><div className="confetti">{Array.from({ length: 36 }, (_, index) => <i key={index} style={{ "--i": index } as React.CSSProperties}/>)}</div><div className="celebration-card"><Sparkles size={36}/><p className="eyebrow">CLEAR REGISTERED</p><h2>LEVEL CLEARED!</h2><strong>+{celebration.points.toFixed(2)} P</strong>{celebration.rankUp && <p className="rank-up"><ChevronUpIcon/> 리더보드 순위 갱신을 확인해 보세요!</p>}<span>기록이 저장되었습니다.</span><button className="small-button celebration-skip" onClick={() => setCelebration(null)}>컷씬 건너뛰기 <ChevronRight size={14}/></button></div></div>}
+    {celebration && <div className="celebration" role="status"><div className="confetti">{Array.from({ length: 36 }, (_, index) => <i key={index} style={{ "--i": index } as CSSProperties}/>)}</div><div className="celebration-card"><Sparkles size={36}/><p className="eyebrow">CLEAR REGISTERED</p><h2>LEVEL CLEARED!</h2><strong>+{celebration.points.toFixed(2)} P</strong>{celebration.rankUp && <p className="rank-up"><ChevronUpIcon/> 리더보드 순위 갱신을 확인해 보세요!</p>}<span>기록이 저장되었습니다.</span><button className="small-button celebration-skip" onClick={() => setCelebration(null)}>컷씬 건너뛰기 <ChevronRight size={14}/></button></div></div>}
     <footer>EXTREME HUB <span>· Geometry Dash Extreme Demon Community</span></footer>
   </main>;
 }

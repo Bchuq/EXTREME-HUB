@@ -48,7 +48,14 @@ export async function GET() {
       const position = typeof positionValue === "number" ? positionValue :
         typeof positionValue === "string" && Number.isFinite(Number(positionValue)) ? Number(positionValue) : index + 1;
       return [{
-        id: firstString(record, ["id", "level_id", "levelId", "levelID"]) ?? String(index + 1),
+        id: firstString(record, ["id", "uuid"]) ?? String(index + 1),
+        gameLevelId: firstString(record, [
+          "level_id",
+          "gd_level_id",
+          "game_level_id",
+          "levelID",
+          "levelId"
+        ]),
         name,
         position,
         tags,
